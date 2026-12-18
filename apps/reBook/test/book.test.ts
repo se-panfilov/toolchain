@@ -14,6 +14,7 @@ import {
   outputStem,
   pandocArguments,
   type PandocContext,
+  parseCssMode,
   parseMode,
   placeFiles,
   profiles,
@@ -55,6 +56,12 @@ test('the mode accepts beta and production only', () => {
   expect(parseMode('beta')).toBe('beta');
   expect(parseMode('PROD')).toBe('production');
   expect(() => parseMode('draft')).toThrow(/beta или production/);
+});
+
+test('the css mode accepts extend and override only', () => {
+  expect(parseCssMode('extend')).toBe('extend');
+  expect(parseCssMode('OVERRIDE')).toBe('override');
+  expect(() => parseCssMode('replace')).toThrow(/extend или override/);
 });
 
 test('output names cannot leave the output directory', () => {
@@ -116,7 +123,7 @@ const context: PandocContext = {
   dataDir: '/work/data',
   metadata: '/work/metadata.yaml',
   filter: '/assets/scene-breaks.lua',
-  css: '/assets/epub.css',
+  css: ['/assets/epub.css'],
   referenceDoc: '/assets/reference.docx',
   pdfDefaults: '/assets/pdf.yaml',
   cover: '/book/cover.png',
@@ -143,6 +150,10 @@ test('Pandoc arguments keep paths out of option position', () => {
   ]);
   expect(docx).toContain('--reference-doc=/assets/reference.docx');
   expect(html).toEqual(expect.arrayContaining(['--to=html5', '--standalone', '--embed-resources', '--css=/assets/epub.css']));
+  // The built-in stylesheet and a custom one both become --css, built-in first: a later --css of the
+  // same specificity wins, so the custom file extends the built-in one instead of replacing it.
+  const extended = pandocArguments(profiles[0] ?? { key: '', label: '', writer: '', extension: '', kind: 'epub' }, { ...context, css: ['/assets/epub.css', '/book/custom.css'] }, '/o');
+  expect(extended.filter((arg) => arg.startsWith('--css='))).toEqual(['--css=/assets/epub.css', '--css=/book/custom.css']);
   const production = pandocArguments(profiles[0] ?? { key: '', label: '', writer: '', extension: '', kind: 'epub' }, { ...context, mode: 'production', cover: undefined }, '/o');
   expect(production).not.toContain('--epub-title-page=false');
   expect(production.some((arg) => arg.startsWith('--epub-cover-image'))).toBe(false);

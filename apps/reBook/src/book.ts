@@ -71,6 +71,16 @@ export function parseMode(value: string): Mode {
   throw new Error('--mode: укажите beta или production.');
 }
 
+/** How a user's own CSS combines with the built-in stylesheet for EPUB and HTML. */
+export type CssMode = 'extend' | 'override';
+
+export function parseCssMode(value: string): CssMode {
+  const mode = value.trim().toLowerCase();
+  if (mode === 'extend') return 'extend';
+  if (mode === 'override') return 'override';
+  throw new Error('--css-mode: укажите extend или override.');
+}
+
 /** File name stem: title, beta mark, and version. Characters that file systems reject become `_`. */
 export function outputStem(title: string, version: string, mode: Mode): string {
   let safe = title
@@ -153,7 +163,8 @@ export type PandocContext = {
   dataDir: string;
   metadata: string;
   filter: string;
-  css: string;
+  /** One or more CSS files for EPUB and HTML, in link order: an earlier file's rules give way to a later file's rule of the same specificity. */
+  css: string[];
   referenceDoc: string;
   /** Page settings for PDF. The book metadata comes later on the command line, so its values win. */
   pdfDefaults: string;
@@ -172,13 +183,13 @@ export function pandocArguments(target: Target, context: PandocContext, output: 
   const metadata = target.kind === 'pdf' ? [`--metadata-file=${context.pdfDefaults}`, `--metadata-file=${context.metadata}`] : [`--metadata-file=${context.metadata}`];
   const args = [`--data-dir=${context.dataDir}`, ...metadata, `--resource-path=${context.resourcePath}`, `--lua-filter=${context.filter}`];
   if (target.kind === 'epub') {
-    args.push('--to=epub3', '--split-level=1', `--css=${context.css}`);
+    args.push('--to=epub3', '--split-level=1', ...context.css.map((path) => `--css=${path}`));
     if (context.cover) args.push(`--epub-cover-image=${context.cover}`);
     if (context.mode === 'beta') args.push('--epub-title-page=false');
   } else if (target.kind === 'docx') {
     args.push('--to=docx', `--reference-doc=${context.referenceDoc}`);
   } else if (target.kind === 'html') {
-    args.push('--to=html5', '--standalone', '--embed-resources', `--css=${context.css}`);
+    args.push('--to=html5', '--standalone', '--embed-resources', ...context.css.map((path) => `--css=${path}`));
   } else if (target.kind === 'fb2') {
     args.push('--to=fb2');
     // FB2 has no option for the cover. The writer reads the cover-image field. The value stays a string.

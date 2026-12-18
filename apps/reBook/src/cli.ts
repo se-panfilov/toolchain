@@ -31,6 +31,8 @@ EPUBCheck — по желанию.
   --output КАТАЛОГ          Выходной каталог (по умолчанию build).
   --cover ПУТЬ              Обложка EPUB и FB2: JPEG, PNG, GIF или WebP.
   --css ПУТЬ                Свой CSS для EPUB и HTML вместо встроенного.
+  --css-mode РЕЖИМ          extend (по умолчанию) дополняет встроенный CSS своим; override заменяет
+                            его полностью. Действует только вместе с --css или rebook.css.
   --reference-doc ПУТЬ      Свой шаблон стилей DOCX вместо встроенного.
   --formats СПИСОК          Форматы через запятую: epub,docx,html,fb2,pdf (по умолчанию все;
                             без typst — все, кроме pdf).
@@ -83,6 +85,7 @@ const buildValues = {
   '--output': 'output',
   '--cover': 'cover',
   '--css': 'css',
+  '--css-mode': 'cssMode',
   '--reference-doc': 'referenceDoc',
   '--formats': 'formats',
   '--mode': 'mode',
@@ -101,6 +104,7 @@ export function emptyBuild(): BuildOptions {
     cover: undefined,
     referenceDoc: undefined,
     css: undefined,
+    cssMode: undefined,
     formats: undefined,
     mode: undefined,
     bookVersion: undefined,
