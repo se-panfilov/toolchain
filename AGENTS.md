@@ -31,8 +31,9 @@ Fix a failed check. Do not weaken or bypass it without a human decision.
 - Work on a task branch, never directly on `master` or `main`. Create or select the task branch before changes.
 - Name new agent branches `<type>/<short_description>`, with a task-appropriate prefix and a short lowercase English description separated by underscores.
   Prefixes include `feature`, `bugfix`, `docs`, `refactor`, `test`, and `chore`, for example `bugfix/fix_archive_paths`.
-- You may stage and commit task changes and push the task branch. Never stage unrelated changes.
-- When GitHub access is available, open a pull request for the task branch.
+- Do not stage, commit, push a task branch, or open a pull request without explicit task authorization. Prepare and report the change, and let the human run these steps, unless the task explicitly authorizes you to do them.
+- When explicit task authorization covers staging, never stage unrelated changes.
+- When explicit task authorization covers opening a pull request and GitHub access is available, open a pull request for the task branch.
 - Never merge or approve pull requests, enable auto-merge, or push directly or through a merge result to `master` or `main`.
 - Do not force-push or create tags without explicit task authorization.
 - Do not publish packages or change external services without explicit task authorization.
@@ -60,6 +61,7 @@ Stop and ask before an action that:
 - Accepts, ignores, or postpones a security risk or failed security check.
 - Can cause data loss, history rewrite, or irreversible changes.
 - Publishes a package, releases a version, merges a PR, or changes `master`, `main`, tags, or external services.
+- Commits, pushes a task branch, or opens a pull request.
 - Changes license terms, public CLI contracts, supported platforms, or runtime requirements.
 
 General task authorization excludes these decisions unless the human explicitly makes them.
