@@ -87,8 +87,7 @@ The program never replaces an existing file.
 | `--metadata PATH`         | The metadata file. The default is `metadata.yaml` in the current directory.                                                                      |
 | `--output DIRECTORY`      | The output directory. The default is `build`.                                                                                                    |
 | `--cover PATH`            | The EPUB and FB2 cover: JPEG, PNG, GIF, or WebP. Without it, EPUB and FB2 have no cover.                                                         |
-| `--css PATH`              | A CSS file for EPUB and HTML, added after the default stylesheet by default.                                                                     |
-| `--css-mode MODE`         | `extend` (default, keeps the default stylesheet under `--css`) or `override` (drops it). No effect without `--css`.                              |
+| `--css PATH`              | A CSS file for EPUB and HTML in place of the default file.                                                                                       |
 | `--reference-doc PATH`    | A DOCX style template in place of the default `reference.docx`.                                                                                  |
 | `--formats LIST`          | Formats with commas: `epub`, `docx` (or `word`), `html`, `fb2`, `pdf`. The default is all five, or all but `pdf` without typst.                  |
 | `--mode MODE`             | `beta` (default) or `production`.                                                                                                                |
@@ -118,7 +117,6 @@ The name `typst` selects the Pandoc Typst writer and gives a `.typst` markup fil
 #   output: ""
 #   cover: ""
 #   css: ""
-#   css-mode: ""
 #   reference-doc: ""
 #   formats: ""
 #   mode: ""
@@ -264,11 +262,6 @@ These files contain no book data.
 
 Use `--css PATH` (or `rebook.css` in `metadata.yaml`) for a custom EPUB and HTML stylesheet,
 and `--reference-doc PATH` (or `rebook.reference-doc`) for a custom DOCX template, in place of these defaults.
-
-By default, a custom `--css` extends `assets/epub.css` instead of replacing it: Pandoc links both files,
-the default first, so the custom rules win cascade ties and the rest of the default stylesheet still applies.
-Use `--css-mode override` (or `rebook.css-mode: override`) to drop the default stylesheet and keep only the custom one.
-`--css-mode` has no effect without a custom `--css`; FB2 and PDF are never affected, because they do not use CSS.
 
 `reference.docx` must contain these paragraph styles for the semantic blocks:
 `Scene Break`, `First Paragraph`, `Book Page`, `Book Page Title`, `Book Page Subheading`, `Story Title`, `Interlude Title`.

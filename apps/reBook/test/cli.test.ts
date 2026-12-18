@@ -80,7 +80,6 @@ test('arguments select the command and accept both value forms', () => {
       '2024-01-01',
       '--css',
       's.css',
-      '--css-mode=override',
       '--reference-doc',
       'r.docx',
       '--metadata',
@@ -104,7 +103,6 @@ test('arguments select the command and accept both value forms', () => {
       bookVersion: '1.0.0',
       bookDate: '2024-01-01',
       css: 's.css',
-      cssMode: 'override',
       referenceDoc: 'r.docx',
       metadata: 'm.yaml',
       typografRules: 't.json',
@@ -754,10 +752,7 @@ test.skipIf(!pandoc)('rebook settings in metadata.yaml act as defaults, includin
   const fromConfig = run(['build', 'book.md', '--yes', '--typograf-profile', 'literary-markdown'], directory);
   expect(fromConfig.stderr).not.toContain('Ошибка');
   expect(fromConfig.status).toBe(0);
-  // css-mode defaults to extend, so the custom file joins the built-in stylesheet instead of replacing it.
-  const configSheet = epubStylesheet(join(directory, 'out', 'Sample - 1_0_0.epub'));
-  expect(configSheet).toContain('CONFIG-CSS');
-  expect(configSheet).toContain('line-height: 1.45');
+  expect(epubStylesheet(join(directory, 'out', 'Sample - 1_0_0.epub'))).toContain('CONFIG-CSS');
 
   const fromCli = run(['build', 'book.md', '--yes', '--css', 'cli.css', '--mode', 'beta'], directory);
   expect(fromCli.stderr).not.toContain('Ошибка');
@@ -765,41 +760,6 @@ test.skipIf(!pandoc)('rebook settings in metadata.yaml act as defaults, includin
   // --mode overrides the config mode, so the CLI build writes under another file name: both results stay.
   expect(epubStylesheet(join(directory, 'out', 'Sample - beta - 1_0_0.epub'))).toContain('CLI-CSS');
   expect(epubStylesheet(join(directory, 'out', 'Sample - 1_0_0.epub'))).toContain('CONFIG-CSS');
-});
-
-test.skipIf(!pandoc)('css-mode override drops the built-in stylesheet, from the command line or from rebook config', (t) => {
-  const directory = workspace(t);
-  writeFileSync(join(directory, 'book.md'), manuscript);
-  writeFileSync(join(directory, 'custom.css'), '/* CUSTOM-ONLY */\n');
-  writeFileSync(join(directory, 'metadata.yaml'), plainMetadata);
-
-  const viaCli = run(
-    ['build', 'book.md', '--yes', '--css', 'custom.css', '--css-mode', 'override', '--output', 'cli-out', '--typograf-profile', 'literary-markdown', '--mode', 'production'],
-    directory
-  );
-  expect(viaCli.stderr).not.toContain('Ошибка');
-  expect(viaCli.status).toBe(0);
-  const cliSheet = epubStylesheet(join(directory, 'cli-out', 'Sample - 1_0_0.epub'));
-  expect(cliSheet).toContain('CUSTOM-ONLY');
-  expect(cliSheet).not.toContain('line-height: 1.45');
-
-  writeFileSync(join(directory, 'metadata.yaml'), `${plainMetadata}rebook:\n  css: "custom.css"\n  css-mode: "override"\n  mode: "production"\n  output: "config-out"\n`);
-  const viaConfig = run(['build', 'book.md', '--yes'], directory);
-  expect(viaConfig.stderr).not.toContain('Ошибка');
-  expect(viaConfig.status).toBe(0);
-  const configSheet = epubStylesheet(join(directory, 'config-out', 'Sample - 1_0_0.epub'));
-  expect(configSheet).toContain('CUSTOM-ONLY');
-  expect(configSheet).not.toContain('line-height: 1.45');
-});
-
-test.skipIf(!pandoc)('css-mode without a custom CSS has no effect and only warns', (t) => {
-  const directory = workspace(t);
-  writeFileSync(join(directory, 'book.md'), manuscript);
-  writeFileSync(join(directory, 'metadata.yaml'), plainMetadata);
-  const result = run(['build', 'book.md', '--yes', '--css-mode', 'override', '--formats', 'epub', '--typograf-profile', 'literary-markdown', '--mode', 'production'], directory);
-  expect(result.status).toBe(0);
-  expect(result.stderr).toContain('--css-mode действует только вместе со своим CSS');
-  expect(epubStylesheet(join(directory, 'build', 'Sample - 1_0_0.epub'))).toContain('line-height: 1.45');
 });
 
 test.skipIf(!pandoc || process.platform === 'win32' || homebrewTypst)('a PDF requested only through rebook config fails exactly like an explicit --formats pdf', (t) => {
@@ -821,7 +781,6 @@ test.skipIf(!pandoc)('rebook config answers suppress their matching questions, a
   const script = new Answers({
     'Исходный файл Markdown': join(directory, 'book.md'),
     'Обложка EPUB (пусто — без обложки)': '',
-    'Свой CSS': 0,
     'Версия книги': '1.0.0',
     'Дата книги (ГГГГ-ММ-ДД)': '2024-01-01',
     'Собрать книгу?': true
@@ -834,10 +793,6 @@ test.skipIf(!pandoc)('rebook config answers suppress their matching questions, a
     directory
   );
   expect(result).not.toEqual([]);
-  expect(script.asked).toEqual(['Исходный файл Markdown', 'Обложка EPUB (пусто — без обложки)', 'Свой CSS', 'Версия книги', 'Дата книги (ГГГГ-ММ-ДД)', 'Собрать книгу?']);
-  // css: "custom.css" has no css-mode in the config, so the question runs, and index 0 keeps the
-  // default extend: the built-in stylesheet and the custom one both end up in the EPUB.
-  const stylesheet = epubStylesheet(join(directory, 'out', 'Sample - 1_0_0.epub'));
-  expect(stylesheet).toContain('/* custom */');
-  expect(stylesheet.length).toBeGreaterThan('/* custom */\n'.length);
+  expect(script.asked).toEqual(['Исходный файл Markdown', 'Обложка EPUB (пусто — без обложки)', 'Версия книги', 'Дата книги (ГГГГ-ММ-ДД)', 'Собрать книгу?']);
+  expect(epubStylesheet(join(directory, 'out', 'Sample - 1_0_0.epub'))).toContain('/* custom */');
 });
