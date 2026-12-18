@@ -41,9 +41,11 @@ import {
   type MetadataFields,
   newIdentifier,
   parseMetadata,
+  parseRebookConfig,
   type PreparedUpdate,
   prepareMetadataUpdate,
   readMetadataText,
+  type RebookConfig,
   renderMetadata,
   updateMetadataText,
   writeNewFile
@@ -305,13 +307,38 @@ async function resolveTypograf(options: BuildOptions, input: string, ask: Asker 
   return { path, whitelist: buildWhitelist(profile), generated: true };
 }
 
+/**
+ * Fill the options that are still undefined from `rebook` in `metadata.yaml`. A command-line parameter
+ * always wins: this function never replaces a value that the caller already gave.
+ */
+function mergeBuildConfig(options: BuildOptions, config: RebookConfig): BuildOptions {
+  return {
+    ...options,
+    input: options.input ?? config.input,
+    output: options.output ?? config.output,
+    cover: options.cover ?? config.cover,
+    css: options.css ?? config.css,
+    referenceDoc: options.referenceDoc ?? config.referenceDoc,
+    formats: options.formats ?? config.formats,
+    mode: options.mode ?? config.mode,
+    typografRules: options.typografRules ?? config.typografRules,
+    typografProfile: options.typografProfile ?? config.typografProfile
+  };
+}
+
 async function resolveFiles(options: BuildOptions, ask: Asker | undefined, say: Say, emit: Emit, cwd: string, pandoc: Pandoc): Promise<Resolved | undefined> {
-  let inputValue = options.input;
+  let metadata = resolve(cwd, options.metadata ?? defaultMetadata);
+  // The settings in rebook answer the same questions as the options below, so a build asks only what
+  // is still unknown after both sources. A missing metadata file has no settings yet: resolveFiles
+  // offers to create one further down, before any of the settings questions.
+  const config = exists(metadata) ? parseRebookConfig(readMetadataText(metadata)) : {};
+  const merged = mergeBuildConfig(options, config);
+
+  let inputValue = merged.input;
   if (inputValue === undefined && ask) inputValue = await askValid(ask, 'Исходный файл Markdown', defaultInput(cwd), fileCheck('input', false), say);
   if (inputValue === undefined || inputValue === '') throw new Error('Укажите исходный файл Markdown.');
   const input = checkFile(resolve(cwd, inputValue), 'input');
 
-  let metadata = resolve(cwd, options.metadata ?? defaultMetadata);
   if (!exists(metadata)) {
     if (!ask) throw new Error(`Нет файла метаданных: ${metadata}. Создайте его командой tx-rebook init или укажите --metadata.`);
     say(`Нет файла метаданных: ${metadata}`, 'warning');
@@ -350,7 +377,10 @@ async function resolveFiles(options: BuildOptions, ask: Asker | undefined, say: 
       };
     }
   };
-  let formats = options.formats;
+  let formats = merged.formats;
+  // Settings from rebook count as an explicit choice too, the same as a command-line parameter: a PDF
+  // blocker stops the build instead of a silent warning.
+  const formatsGiven = formats !== undefined;
   if (formats === undefined) {
     checkPdf(false);
     if (ask) {
@@ -369,17 +399,17 @@ async function resolveFiles(options: BuildOptions, ask: Asker | undefined, say: 
   }
   const targets = resolveFormats(formats, pandoc.writers);
   if (targets.some((item) => item.kind === 'pdf')) {
-    if (options.formats !== undefined) checkPdf(true);
+    if (formatsGiven) checkPdf(true);
     if (pdfBlocker) throw new Error(pdfBlocker.full);
   }
 
-  let modeValue = options.mode;
+  let modeValue = merged.mode;
   if (modeValue === undefined && ask) modeValue = (await ask.select('Тип сборки', ['Beta — с пометкой черновика', 'Production — финальная'], 0)) === 0 ? 'beta' : 'production';
   const mode = parseMode(modeValue ?? 'beta');
 
   const covered = targets.filter((item) => item.kind === 'epub' || item.kind === 'fb2').map((item) => item.label);
   const coverFormats = covered.join(' и ');
-  let coverValue = options.cover;
+  let coverValue = merged.cover;
   if (coverValue === undefined && ask && covered.length) coverValue = await askValid(ask, `Обложка ${coverFormats} (пусто — без обложки)`, defaultCover(cwd), fileCheck('cover', true), say);
   const cover = coverValue ? checkFile(resolve(cwd, coverValue), 'cover') : undefined;
   if (!cover && covered.length) say(`Обложка не указана. ${coverFormats} ${covered.length > 1 ? 'будут' : 'будет'} без обложки.`, 'warning');
@@ -388,8 +418,8 @@ async function resolveFiles(options: BuildOptions, ask: Asker | undefined, say: 
   const assets = assetDirectory();
   const usesCss = targets.some((item) => item.kind === 'epub' || item.kind === 'html');
   const usesDocx = targets.some((item) => item.kind === 'docx');
-  let cssValue = options.css;
-  let referenceValue = options.referenceDoc;
+  let cssValue = merged.css;
+  let referenceValue = merged.referenceDoc;
   const askCss = cssValue === undefined && usesCss;
   const askReference = referenceValue === undefined && usesDocx;
   if (ask && (askCss || askReference) && (await ask.select('Оформление', ['Встроенное', 'Свои файлы'], 0)) === 1) {
@@ -399,11 +429,11 @@ async function resolveFiles(options: BuildOptions, ask: Asker | undefined, say: 
   const css = checkFile(cssValue ? resolve(cwd, cssValue) : join(assets, 'epub.css'), 'css');
   const referenceDoc = checkFile(referenceValue ? resolve(cwd, referenceValue) : join(assets, 'reference.docx'), 'referenceDoc');
 
-  let outputValue = options.output;
+  let outputValue = merged.output;
   if (outputValue === undefined && ask) outputValue = await askValid(ask, 'Выходной каталог', defaultOutput, (value) => (value === '' ? 'Укажите каталог.' : undefined), say);
   const output = resolve(cwd, outputValue ?? defaultOutput);
   checkOutputDirectory(output);
-  const typograf = await resolveTypograf(options, input, ask, say, cwd);
+  const typograf = await resolveTypograf(merged, input, ask, say, cwd);
   return { input, metadata, output, cover, css, referenceDoc, targets, mode, typografPath: typograf.path, typografWhitelist: typograf.whitelist, typografGenerated: typograf.generated, typst };
 }
 

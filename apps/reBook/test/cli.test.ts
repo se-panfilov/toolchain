@@ -597,6 +597,13 @@ function fakeTypst(directory: string, status = 0): { bin: string; log: string } 
 // On macOS the CLI also looks in the Homebrew directories, so a real typst there cannot be hidden.
 const homebrewTypst = process.platform === 'darwin' && ['/opt/homebrew/bin/typst', '/usr/local/bin/typst'].some((path) => existsSync(path));
 
+/** The content of the EPUB stylesheet that Pandoc writes from a `--css` file. */
+function epubStylesheet(path: string): string {
+  const result = spawnSync('unzip', ['-p', path, 'EPUB/styles/*.css'], { encoding: 'utf8' });
+  if (result.status !== 0) throw new Error(`unzip ${path} failed: ${result.stderr}`);
+  return result.stdout;
+}
+
 test.skipIf(!pandoc)('FB2 gets the cover, the metadata, and a visible scene break', (t) => {
   const directory = workspace(t);
   writeFileSync(join(directory, 'book.md'), '# Глава\n\nТекст.\n\n***\n\nДальше.\n');
@@ -734,4 +741,58 @@ test.skipIf(!pandoc || process.platform === 'win32' || homebrewTypst)('a typst t
   const pdf = run(['build', 'book.md', '--yes', '--formats', 'pdf', '--overwrite'], directory, env);
   expect(pdf.status).toBe(1);
   expect(pdf.stderr).toContain('нельзя запустить');
+});
+
+test.skipIf(!pandoc)('rebook settings in metadata.yaml act as defaults, including a custom CSS path, and a CLI parameter still wins', (t) => {
+  const directory = workspace(t);
+  writeFileSync(join(directory, 'book.md'), manuscript);
+  writeFileSync(join(directory, 'config.css'), '/* CONFIG-CSS */\n');
+  writeFileSync(join(directory, 'cli.css'), '/* CLI-CSS */\n');
+  writeFileSync(join(directory, 'metadata.yaml'), `${plainMetadata}rebook:\n  css: "config.css"\n  formats: "epub"\n  mode: "production"\n  output: "out"\n`);
+  const fromConfig = run(['build', 'book.md', '--yes', '--typograf-profile', 'literary-markdown'], directory);
+  expect(fromConfig.stderr).not.toContain('Ошибка');
+  expect(fromConfig.status).toBe(0);
+  expect(epubStylesheet(join(directory, 'out', 'Sample - 1_0_0.epub'))).toContain('CONFIG-CSS');
+
+  const fromCli = run(['build', 'book.md', '--yes', '--css', 'cli.css', '--mode', 'beta'], directory);
+  expect(fromCli.stderr).not.toContain('Ошибка');
+  expect(fromCli.status).toBe(0);
+  // --mode overrides the config mode, so the CLI build writes under another file name: both results stay.
+  expect(epubStylesheet(join(directory, 'out', 'Sample - beta - 1_0_0.epub'))).toContain('CLI-CSS');
+  expect(epubStylesheet(join(directory, 'out', 'Sample - 1_0_0.epub'))).toContain('CONFIG-CSS');
+});
+
+test.skipIf(!pandoc || process.platform === 'win32' || homebrewTypst)('a PDF requested only through rebook config fails exactly like an explicit --formats pdf', (t) => {
+  const directory = workspace(t);
+  writeFileSync(join(directory, 'book.md'), '# Глава\n\nТекст.\n');
+  writeFileSync(join(directory, 'metadata.yaml'), `${plainMetadata}rebook:\n  formats: "pdf"\n`);
+  const env = { PATH: dirname(pandoc ?? '') };
+  const result = run(['build', 'book.md', '--yes', '--typograf-profile', 'literary-markdown'], directory, env);
+  expect(result.status).toBe(1);
+  expect(result.stderr).toContain('Для PDF нужен typst. Установите его: brew install typst');
+  expect(readdirSync(directory).sort()).toEqual(['book.md', 'metadata.yaml']);
+});
+
+test.skipIf(!pandoc)('rebook config answers suppress their matching questions, and settings outside rebook are still asked', async (t) => {
+  const directory = workspace(t);
+  writeFileSync(join(directory, 'book.md'), manuscript);
+  writeFileSync(join(directory, 'custom.css'), '/* custom */\n');
+  writeFileSync(join(directory, 'metadata.yaml'), `${plainMetadata}rebook:\n  css: "custom.css"\n  formats: "epub"\n  mode: "production"\n  output: "out"\n  typograf-profile: "literary-markdown"\n`);
+  const script = new Answers({
+    'Исходный файл Markdown': join(directory, 'book.md'),
+    'Обложка EPUB (пусто — без обложки)': '',
+    'Версия книги': '1.0.0',
+    'Дата книги (ГГГГ-ММ-ДД)': '2024-01-01',
+    'Собрать книгу?': true
+  });
+  const result = await runBuild(
+    emptyBuild(),
+    script,
+    () => undefined,
+    () => undefined,
+    directory
+  );
+  expect(result).not.toEqual([]);
+  expect(script.asked).toEqual(['Исходный файл Markdown', 'Обложка EPUB (пусто — без обложки)', 'Версия книги', 'Дата книги (ГГГГ-ММ-ДД)', 'Собрать книгу?']);
+  expect(epubStylesheet(join(directory, 'out', 'Sample - 1_0_0.epub'))).toContain('/* custom */');
 });

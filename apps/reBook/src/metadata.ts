@@ -109,6 +109,19 @@ export function renderMetadata(fields: MetadataFields, identifier: string): stri
     '',
     'ibooks:',
     '  version: ""',
+    '',
+    '# Build settings for tx-rebook build. Uncomment and fill in a value instead of answering its',
+    '# question. A command-line parameter always overrides the matching value here.',
+    '# rebook:',
+    '#   input: ""',
+    '#   output: ""',
+    '#   cover: ""',
+    '#   css: ""',
+    '#   reference-doc: ""',
+    '#   formats: ""',
+    '#   mode: ""',
+    '#   typograf-rules: ""',
+    '#   typograf-profile: ""',
     ''
   ].join('\n');
 }
@@ -226,7 +239,8 @@ export function emptyFields(meta: Record<string, unknown>): string[] {
       });
     } else if (value.t !== 'MetaBool' && metaText(value) === '') found.push(path);
   };
-  for (const [key, value] of Object.entries(meta)) visit(value, key);
+  // `rebook` holds build settings, not book metadata: an unset value there is normal, not a mistake.
+  for (const [key, value] of Object.entries(meta)) if (key !== 'rebook') visit(value, key);
   return found;
 }
 
@@ -373,6 +387,111 @@ export function updateMetadataText(source: string, changes: MetadataChanges): st
   if (changes.version !== undefined && !found.version) throw new Error('В metadata.yaml нет строки version: на верхнем уровне. Добавьте version: "".');
   if (changes.date !== undefined && !found.date) throw new Error('В metadata.yaml нет строки date: на верхнем уровне. Добавьте date: "".');
   return out.join(newline);
+}
+
+/** Build settings that a user can set once in `metadata.yaml` instead of answering the matching `tx-rebook build` question. */
+export type RebookConfig = {
+  input?: string;
+  output?: string;
+  cover?: string;
+  css?: string;
+  referenceDoc?: string;
+  formats?: string;
+  mode?: string;
+  typografRules?: string;
+  typografProfile?: string;
+};
+
+// The YAML key for each setting, in the same words as the matching command-line parameter.
+const rebookConfigKeys: Record<string, keyof RebookConfig> = {
+  input: 'input',
+  output: 'output',
+  cover: 'cover',
+  css: 'css',
+  'reference-doc': 'referenceDoc',
+  formats: 'formats',
+  mode: 'mode',
+  'typograf-rules': 'typografRules',
+  'typograf-profile': 'typografProfile'
+};
+
+/**
+ * Decode one scalar value of the `rebook` block: a double- or single-quoted string, or a plain word.
+ * An empty value, `~`, or `null` means the setting is not set. A block scalar, anchor, alias, tag, or
+ * flow collection is not a plain value that this reader can decode, so it stops with a clear error.
+ */
+function decodeConfigValue(field: string, raw: string): string | undefined {
+  const value = raw.trim();
+  if (value === '' || value === '~' || value.toLowerCase() === 'null') return undefined;
+  if (unsupportedValue.test(value)) throw new Error(`Поле rebook.${field} в metadata.yaml имеет неподдерживаемую форму YAML. Запишите его значение в одну строку, например "".`);
+  if (value.startsWith('"') || value.startsWith("'")) {
+    const quote = value[0] as '"' | "'";
+    const end = value.lastIndexOf(quote);
+    if (end <= 0) throw new Error(`Поле rebook.${field} в metadata.yaml имеет незакрытую кавычку.`);
+    const body = value.slice(0, end + 1);
+    if (quote === '"') {
+      try {
+        return (JSON.parse(body) as string) || undefined;
+      } catch {
+        throw new Error(`Поле rebook.${field} в metadata.yaml содержит некорректную строку в кавычках.`);
+      }
+    }
+    return body.slice(1, -1).replace(/''/g, "'") || undefined;
+  }
+  // A plain scalar may have a trailing comment after at least one space.
+  const commentAt = value.search(/\s#/);
+  return (commentAt === -1 ? value : value.slice(0, commentAt)).trim() || undefined;
+}
+
+/**
+ * Read the optional top-level `rebook` map from `metadata.yaml` text: build settings that a plain line
+ * scan can read safely. Only direct, single-line scalar values are supported, the same values that a
+ * command-line parameter accepts. An unknown field name, a repeated field or block, or a nested value
+ * stops the read with a clear error, instead of silently ignoring a setting the user wrote.
+ */
+export function parseRebookConfig(source: string): RebookConfig {
+  const config: RebookConfig = {};
+  const seen = new Set<keyof RebookConfig>();
+  let found = 0;
+  let inBlock = false;
+  let childIndent: number | undefined;
+  let scalarIndent: number | undefined;
+  for (const line of source.split(/\r?\n/)) {
+    const blank = line.trim() === '';
+    const indent = indentOf(line);
+    if (scalarIndent !== undefined) {
+      if (blank || indent > scalarIndent) continue;
+      scalarIndent = undefined;
+    }
+    if (blank || line.trimStart().startsWith('#')) continue;
+    const pair = keyValue(line);
+    const value = pair?.value ?? '';
+    const opensScalar = blockScalar.test(value);
+    if (indent === 0) {
+      inBlock = false;
+      childIndent = undefined;
+      if (opensScalar) scalarIndent = 0;
+      if (pair?.key === 'rebook') {
+        found += 1;
+        if (value !== '') throw new Error('Поле rebook в metadata.yaml должно быть отображением без значения в той же строке, например "rebook:".');
+        inBlock = true;
+      }
+      continue;
+    }
+    if (inBlock) {
+      childIndent ??= indent;
+      if (!pair || indent !== childIndent) throw new Error(`Поле rebook в metadata.yaml должно содержать только простые значения на один уровень вложенности: ${line.trim()}`);
+      const field = rebookConfigKeys[pair.key];
+      if (!field) throw new Error(`Неизвестное поле rebook.${pair.key} в metadata.yaml.`);
+      if (seen.has(field)) throw new Error(`Поле rebook.${pair.key} в metadata.yaml указано повторно.`);
+      seen.add(field);
+      const decoded = decodeConfigValue(pair.key, pair.value);
+      if (decoded !== undefined) config[field] = decoded;
+    }
+    if (opensScalar) scalarIndent = indent;
+  }
+  if (found > 1) throw new Error('В metadata.yaml поле rebook указано несколько раз.');
+  return config;
 }
 
 /**
