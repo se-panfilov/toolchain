@@ -15,6 +15,7 @@ import {
   outputStem,
   pandocArguments,
   type PandocContext,
+  parseCssMode,
   parseMode,
   placeFiles,
   type Placement,
@@ -89,6 +90,7 @@ export type BuildOptions = {
   cover: string | undefined;
   referenceDoc: string | undefined;
   css: string | undefined;
+  cssMode: string | undefined;
   formats: string | undefined;
   mode: string | undefined;
   bookVersion: string | undefined;
@@ -272,7 +274,7 @@ type Resolved = {
   metadata: string;
   output: string;
   cover: string | undefined;
-  css: string;
+  css: string[];
   referenceDoc: string;
   targets: Target[];
   mode: Mode;
@@ -318,6 +320,7 @@ function mergeBuildConfig(options: BuildOptions, config: RebookConfig): BuildOpt
     output: options.output ?? config.output,
     cover: options.cover ?? config.cover,
     css: options.css ?? config.css,
+    cssMode: options.cssMode ?? config.cssMode,
     referenceDoc: options.referenceDoc ?? config.referenceDoc,
     formats: options.formats ?? config.formats,
     mode: options.mode ?? config.mode,
@@ -426,7 +429,20 @@ async function resolveFiles(options: BuildOptions, ask: Asker | undefined, say: 
     if (askCss) cssValue = await askValid(ask, 'Файл CSS для EPUB и HTML (пусто — встроенный)', '', fileCheck('css', true), say);
     if (askReference) referenceValue = await askValid(ask, 'Шаблон reference.docx (пусто — встроенный)', '', fileCheck('referenceDoc', true), say);
   }
-  const css = checkFile(cssValue ? resolve(cwd, cssValue) : join(assets, 'epub.css'), 'css');
+  // A user's own CSS extends the built-in stylesheet by default, so a custom file never loses the
+  // existing EPUB/HTML look: both files go to Pandoc, and the later one wins for a shared rule.
+  // override drops the built-in file and uses only the custom one. The DOCX template has no such
+  // flag: --reference-doc already keeps the unset styles of the built-in template.
+  const hasCustomCss = Boolean(cssValue);
+  let cssModeValue = merged.cssMode;
+  if (hasCustomCss && cssModeValue === undefined && ask) {
+    cssModeValue = (await ask.select('Свой CSS', ['Дополняет встроенный', 'Заменяет встроенный'], 0)) === 0 ? 'extend' : 'override';
+  }
+  const cssMode = parseCssMode(cssModeValue ?? 'extend');
+  if (!hasCustomCss && merged.cssMode !== undefined) say('--css-mode действует только вместе со своим CSS (--css или rebook.css). Используется встроенный CSS.', 'warning');
+  const builtinCss = checkFile(join(assets, 'epub.css'), 'css');
+  const customCss = cssValue ? checkFile(resolve(cwd, cssValue), 'css') : undefined;
+  const css = customCss === undefined ? [builtinCss] : cssMode === 'override' ? [customCss] : [builtinCss, customCss];
   const referenceDoc = checkFile(referenceValue ? resolve(cwd, referenceValue) : join(assets, 'reference.docx'), 'referenceDoc');
 
   let outputValue = merged.output;
@@ -532,7 +548,7 @@ export async function runBuild(options: BuildOptions, ask: Asker | undefined, sa
     // A written file must never replace an input of the same build, and two written files must not share a path.
     // The check compares real paths and, for existing files, the device and inode, so another spelling of a
     // path, a link in a directory name, or a hard link cannot hide a collision.
-    const protectedInputs = [files.input, files.metadata, files.css, files.referenceDoc, files.cover, files.typografGenerated ? undefined : files.typografPath].filter(
+    const protectedInputs = [files.input, files.metadata, ...files.css, files.referenceDoc, files.cover, files.typografGenerated ? undefined : files.typografPath].filter(
       (path): path is string => path !== undefined
     );
     const writtenPaths = [...plan.map((item) => item.output), formattedPath, ...(files.typografGenerated ? [files.typografPath] : [])];

@@ -164,6 +164,7 @@ test('the rebook config block reads build settings and lets CLI parameters win l
     "  output: 'out dir'",
     '  cover: cover.jpg # comment',
     '  css: ""',
+    '  css-mode: override',
     '  reference-doc: ~',
     '  formats: epub,pdf',
     '  mode: production',
@@ -175,6 +176,7 @@ test('the rebook config block reads build settings and lets CLI parameters win l
     input: 'book.md',
     output: 'out dir',
     cover: 'cover.jpg',
+    cssMode: 'override',
     formats: 'epub,pdf',
     mode: 'production',
     typografProfile: 'default'
