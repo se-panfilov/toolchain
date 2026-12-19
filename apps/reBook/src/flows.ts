@@ -503,7 +503,8 @@ async function resolveChanges(options: BuildOptions, ask: Asker | undefined, say
   if (!isSemver(version)) throw new Error(`Некорректная версия книги: ${version}. Нужен формат SemVer, например 1.2.3.`);
 
   let date = options.bookDate;
-  if (date === undefined && ask) date = await askValid(ask, 'Дата книги (ГГГГ-ММ-ДД)', localDate() || meta.date, (value) => (isIsoDate(value) ? undefined : 'Нужна дата в формате ГГГГ-ММ-ДД.'), say);
+  // localDate() always returns a non-empty value, so it is the real default; meta.date never applies here.
+  if (date === undefined && ask) date = await askValid(ask, 'Дата книги (ГГГГ-ММ-ДД)', localDate(), (value) => (isIsoDate(value) ? undefined : 'Нужна дата в формате ГГГГ-ММ-ДД.'), say);
   date ??= meta.date;
   if (!date) throw new Error('В metadata.yaml пустое поле date. Укажите --book-date в формате ГГГГ-ММ-ДД.');
   if (!isIsoDate(date)) throw new Error(`Некорректная дата книги: ${date}. Нужен формат ГГГГ-ММ-ДД.`);
