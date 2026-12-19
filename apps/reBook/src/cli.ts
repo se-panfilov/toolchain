@@ -31,6 +31,8 @@ EPUBCheck — по желанию.
   --output КАТАЛОГ          Выходной каталог (по умолчанию build).
   --cover ПУТЬ              Обложка EPUB и FB2: JPEG, PNG, GIF или WebP.
   --css ПУТЬ                Свой CSS для EPUB и HTML вместо встроенного.
+  --css-mode РЕЖИМ          extend (по умолчанию) дополняет встроенный CSS своим; override заменяет
+                            его полностью. Действует только вместе с --css или rebook.css.
   --reference-doc ПУТЬ      Свой шаблон стилей DOCX вместо встроенного.
   --formats СПИСОК          Форматы через запятую: epub,docx,html,fb2,pdf (по умолчанию все;
                             без typst — все, кроме pdf).
@@ -58,6 +60,9 @@ EPUBCheck — по желанию.
 Без --yes программа спрашивает то, что не задано параметрами.
 С --yes вопросов нет, TTY не нужен, пути результатов выводятся в stdout.
 Исходный файл не изменяется. Существующий metadata.yaml не перезаписывается.
+Параметры build можно также задать один раз в metadata.yaml, в блоке rebook:
+(см. комментарий в файле, который создаёт tx-rebook init). Параметр командной
+строки всегда важнее значения из rebook.
 Перед сборкой build типографирует ФАЙЛ через Typograf Core и сохраняет результат
 рядом с ним как ФАЙЛ.formatted.md; этот файл и используется для EPUB/DOCX/HTML/FB2/PDF.
 Он перезаписывается при каждой сборке и не зависит от --overwrite.
@@ -80,6 +85,7 @@ const buildValues = {
   '--output': 'output',
   '--cover': 'cover',
   '--css': 'css',
+  '--css-mode': 'cssMode',
   '--reference-doc': 'referenceDoc',
   '--formats': 'formats',
   '--mode': 'mode',
@@ -98,6 +104,7 @@ export function emptyBuild(): BuildOptions {
     cover: undefined,
     referenceDoc: undefined,
     css: undefined,
+    cssMode: undefined,
     formats: undefined,
     mode: undefined,
     bookVersion: undefined,

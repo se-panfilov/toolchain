@@ -87,7 +87,8 @@ The program never replaces an existing file.
 | `--metadata PATH`         | The metadata file. The default is `metadata.yaml` in the current directory.                                                                      |
 | `--output DIRECTORY`      | The output directory. The default is `build`.                                                                                                    |
 | `--cover PATH`            | The EPUB and FB2 cover: JPEG, PNG, GIF, or WebP. Without it, EPUB and FB2 have no cover.                                                         |
-| `--css PATH`              | A CSS file for EPUB and HTML in place of the default file.                                                                                       |
+| `--css PATH`              | A CSS file for EPUB and HTML, added after the default stylesheet by default.                                                                     |
+| `--css-mode MODE`         | `extend` (default, keeps the default stylesheet under `--css`) or `override` (drops it). No effect without `--css`.                              |
 | `--reference-doc PATH`    | A DOCX style template in place of the default `reference.docx`.                                                                                  |
 | `--formats LIST`          | Formats with commas: `epub`, `docx` (or `word`), `html`, `fb2`, `pdf`. The default is all five, or all but `pdf` without typst.                  |
 | `--mode MODE`             | `beta` (default) or `production`.                                                                                                                |
@@ -104,6 +105,40 @@ Options accept `--name value` and `--name=value`.
 A repeated, unknown, or empty option stops the program before it reads a file.
 `--formats` also accepts other output formats of the installed Pandoc, such as `odt`. They get no special options.
 The name `typst` selects the Pandoc Typst writer and gives a `.typst` markup file, not a PDF.
+
+### Build settings in metadata.yaml
+
+`metadata.yaml` can hold an optional `rebook` section with the same settings as the `build` options above.
+`tx-rebook init` writes this section as a commented template, so a new file shows every supported field:
+
+```yaml
+# Build settings for tx-rebook build. A command-line parameter always overrides a value set here.
+# rebook:
+#   input: ""
+#   output: ""
+#   cover: ""
+#   css: ""
+#   css-mode: ""
+#   reference-doc: ""
+#   formats: ""
+#   mode: ""
+#   typograf-rules: ""
+#   typograf-profile: ""
+```
+
+Uncomment and fill in only the fields that this book always needs, for example a custom stylesheet:
+
+```yaml
+rebook:
+  css: 'styles/custom.css'
+  formats: 'epub,html'
+```
+
+A build asks only for the values that neither the command line nor `rebook` gives.
+A value from `rebook` counts as a deliberate choice, the same as its matching `--option`: for example,
+`rebook.formats` that lists `pdf` fails the build when PDF cannot be made, instead of leaving it out with a warning.
+An unknown field name, a repeated `rebook` section, or a value with nested YAML stops the build with an error.
+`--overwrite` and the final build confirmation are not part of `rebook`: they are per-run choices, not durable settings.
 
 ### FB2 and PDF
 
@@ -226,6 +261,14 @@ The manuscript does not change. The program writes the changed text into a tempo
 
 The package contains `assets/epub.css`, `assets/pdf.yaml`, `assets/reference.docx`, and `assets/scene-breaks.lua`.
 These files contain no book data.
+
+Use `--css PATH` (or `rebook.css` in `metadata.yaml`) for a custom EPUB and HTML stylesheet,
+and `--reference-doc PATH` (or `rebook.reference-doc`) for a custom DOCX template, in place of these defaults.
+
+By default, a custom `--css` extends `assets/epub.css` instead of replacing it: Pandoc links both files,
+the default first, so the custom rules win cascade ties and the rest of the default stylesheet still applies.
+Use `--css-mode override` (or `rebook.css-mode: override`) to drop the default stylesheet and keep only the custom one.
+`--css-mode` has no effect without a custom `--css`; FB2 and PDF are never affected, because they do not use CSS.
 
 `reference.docx` must contain these paragraph styles for the semantic blocks:
 `Scene Break`, `First Paragraph`, `Book Page`, `Book Page Title`, `Book Page Subheading`, `Story Title`, `Interlude Title`.

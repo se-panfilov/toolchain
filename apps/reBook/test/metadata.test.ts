@@ -17,6 +17,7 @@ import {
   type MetadataFields,
   newIdentifier,
   parseMetadata,
+  parseRebookConfig,
   prepareMetadataUpdate,
   renderMetadata,
   updateMetadataFile,
@@ -154,6 +155,41 @@ test('the update refuses repeated keys and values that one line cannot hold', ()
   expect(() => updateMetadataText('version: "1"\nibooks:\n  version: &v "1"\n', { version: '3.0.0' })).toThrow(/ibooks\.version/);
 });
 
+test('the rebook config block reads build settings and lets CLI parameters win later', () => {
+  expect(parseRebookConfig('title: "Book"\n')).toEqual({});
+  const full = [
+    'title: "Book"',
+    'rebook:',
+    '  input: "book.md"',
+    "  output: 'out dir'",
+    '  cover: cover.jpg # comment',
+    '  css: ""',
+    '  css-mode: override',
+    '  reference-doc: ~',
+    '  formats: epub,pdf',
+    '  mode: production',
+    '  typograf-rules: null',
+    '  typograf-profile: default',
+    ''
+  ].join('\n');
+  expect(parseRebookConfig(full)).toEqual({
+    input: 'book.md',
+    output: 'out dir',
+    cover: 'cover.jpg',
+    cssMode: 'override',
+    formats: 'epub,pdf',
+    mode: 'production',
+    typografProfile: 'default'
+  });
+  expect(() => parseRebookConfig('rebook:\n  unknown-field: "x"\n')).toThrow(/Неизвестное поле rebook\.unknown-field/);
+  expect(() => parseRebookConfig('rebook:\n  input: "a"\n  input: "b"\n')).toThrow(/указано повторно/);
+  expect(() => parseRebookConfig('rebook: "x"\n')).toThrow(/без значения/);
+  expect(() => parseRebookConfig('rebook:\n  input: |\n    a\n')).toThrow(/неподдерживаемую форму/);
+  expect(() => parseRebookConfig('rebook:\n  nested:\n    input: "a"\n')).toThrow(/Неизвестное поле rebook\.nested/);
+  expect(() => parseRebookConfig('rebook:\n  input:\n    - "a"\n')).toThrow(/один уровень вложенности/);
+  expect(() => parseRebookConfig('rebook:\n  input: "a"\nrebook:\n  output: "b"\n')).toThrow(/указано несколько раз/);
+});
+
 const metaString = (text: string): { t: string; c: unknown[] } => ({ t: 'MetaInlines', c: [{ t: 'Str', c: text }] });
 
 test('the Pandoc comparison ignores only version, date, and ibooks.version', () => {
@@ -234,6 +270,12 @@ test('Pandoc JSON gives title, version, identifiers, and empty fields', () => {
   expect(parsed.identifiers).toEqual([{ text: 'urn:uuid:2ec0dbf3-baf9-419d-b7e4-525e7d2af23f', scheme: 'URN' }]);
   expect(parsed.empty.sort()).toEqual(['creator[1].text', 'date', 'subtitle']);
   expect(emptyFields({ subject: { t: 'MetaList', c: [] }, flag: { t: 'MetaBool', c: false } })).toEqual([]);
+  expect(
+    emptyFields({
+      title: str('T'),
+      rebook: { t: 'MetaMap', c: { css: { t: 'MetaString', c: '' }, output: { t: 'MetaString', c: '' } } }
+    })
+  ).toEqual([]);
   expect(() => parseMetadata('not json')).toThrow(/некорректный/);
 });
 
