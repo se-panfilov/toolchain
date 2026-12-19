@@ -95,7 +95,8 @@ The program never replaces an existing file.
 | `--formats LIST`          | Formats with commas: `epub`, `docx` (or `word`), `html`, `fb2`, `pdf`. The default is all five, or all but `pdf` without typst.                         |
 | `--mode MODE`             | `beta` (default) or `production`.                                                                                                                       |
 | `--book-version X`        | The book version in SemVer form.                                                                                                                        |
-| `--book-date DATE`        | The book date in `YYYY-MM-DD` form.                                                                                                                     |
+| `--bump [STEP]`           | Increments the book version without a question: `major`, `minor`, or `patch`. `--bump` alone is `patch`. Not together with `--book-version`.            |
+| `--book-date DATE`        | The book date in `YYYY-MM-DD` form, or `auto` for the current local date.                                                                               |
 | `--typograf-rules PATH`   | A Typograf Core whitelist file in place of the one next to the manuscript.                                                                              |
 | `--typograf-profile NAME` | `default` or `literary-markdown`. Used only to build a whitelist that does not exist yet.                                                               |
 | `--overwrite`             | Replaces result files that exist.                                                                                                                       |
@@ -126,6 +127,8 @@ The name `typst` selects the Pandoc Typst writer and gives a `.typst` markup fil
 #   reference-doc: ""
 #   formats: ""
 #   mode: ""
+#   bump: ""
+#   book-date: ""
 #   typograf-rules: ""
 #   typograf-profile: ""
 ```
@@ -181,7 +184,7 @@ with the `author` role, or without a role, into `author`, if `metadata.yaml` has
 The build does these steps:
 
 1. It reads and checks the metadata with Pandoc.
-2. It asks for the version and the date. The current values are the defaults.
+2. It asks for the version and the date. The current values are the defaults. `--bump` or `rebook.bump` sets the version, and `--book-date auto` or `rebook.book-date: auto` sets the date, without a question.
 3. It finds the Typograf Core whitelist, or selects a profile for a new one (see below).
 4. It shows the plan. When a result file exists, it asks for permission to replace it. There is no other confirmation: use Ctrl+C to stop.
 5. It runs Typograf Core once over the manuscript in a private temporary directory.
@@ -352,6 +355,10 @@ with an error instead of asking a question.
 Without questions, stdout contains only the paths of the results, one in each line.
 Messages, Pandoc warnings, errors, and the Typograf Core configuration summary go to stderr.
 Without `--book-version` and `--book-date`, the values from `metadata.yaml` are used. An empty value stops the build.
+`--bump` increments the version in `metadata.yaml` with the npm rules: `1.0.29` becomes `1.0.30` (patch), `1.1.0` (minor), or `2.0.0` (major).
+A prerelease version moves to its release first, for example `1.2.3-beta.1` becomes `1.2.3` for patch. Build metadata (`+…`) is removed.
+A `--book-version` on the command line wins over `rebook.bump`. `--bump` and `--book-version` together on the command line stop the program.
+To bump a book on every build, add `bump: 'patch'` and `book-date: 'auto'` to `rebook`.
 The program never replaces a result file without `--overwrite`.
 
 ## Results and recovery

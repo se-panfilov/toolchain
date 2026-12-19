@@ -973,3 +973,69 @@ test.skipIf(!pandoc)('reference-doc builtin from the command line uses the built
   expect(wrong.status).toBe(1);
   expect(wrong.stderr).toContain('Шаблон DOCX');
 });
+
+test('--bump is patch alone, takes a named increment, and excludes --book-version', () => {
+  expect(parseArguments(['book.md', '--bump'])).toEqual({ name: 'build', options: { ...emptyBuild(), input: 'book.md', bump: 'patch' } });
+  expect(parseArguments(['--bump', 'book.md'])).toEqual({ name: 'build', options: { ...emptyBuild(), input: 'book.md', bump: 'patch' } });
+  expect(parseArguments(['--bump', 'minor', 'book.md'])).toEqual({ name: 'build', options: { ...emptyBuild(), input: 'book.md', bump: 'minor' } });
+  expect(parseArguments(['--bump=major', 'book.md'])).toEqual({ name: 'build', options: { ...emptyBuild(), input: 'book.md', bump: 'major' } });
+  expect(parseArguments(['--bump=patch', '--', 'patch'])).toEqual({ name: 'build', options: { ...emptyBuild(), input: 'patch', bump: 'patch' } });
+  expect(() => parseArguments(['--bump=huge', 'book.md'])).toThrow('--bump');
+  expect(() => parseArguments(['--bump=', 'book.md'])).toThrow('--bump');
+  expect(() => parseArguments(['--bump', '--bump', 'book.md'])).toThrow('повторно');
+  expect(() => parseArguments(['--bump', '--book-version', '1.0.0', 'book.md'])).toThrow('либо --bump, либо --book-version');
+  expect(() => parseArguments(['init', '--bump'])).toThrow('Неизвестный параметр');
+});
+
+test.skipIf(!pandoc)('rebook bump and book-date auto set the version and the date without questions', async (t) => {
+  const directory = workspace(t);
+  writeFileSync(join(directory, 'book.md'), manuscript);
+  writeFileSync(
+    join(directory, 'metadata.yaml'),
+    `${plainMetadata}rebook:\n  bump: "minor"\n  book-date: "auto"\n  reference-doc: "builtin"\n  formats: "html"\n  mode: "production"\n  output: "out"\n  typograf-profile: "literary-markdown"\n`
+  );
+  const script = new Answers({
+    'Исходный файл Markdown': join(directory, 'book.md'),
+    Оформление: 0
+  });
+  const result = await runBuild(
+    emptyBuild(),
+    script,
+    () => undefined,
+    () => undefined,
+    directory
+  );
+  expect(result).not.toEqual([]);
+  expect(script.asked).not.toContain('Версия книги');
+  expect(script.asked).not.toContain('Дата книги (ГГГГ-ММ-ДД)');
+  const written = readFileSync(join(directory, 'metadata.yaml'), 'utf8');
+  expect(written).toContain('version: "1.1.0"');
+  expect(written).toMatch(/^date: "\d{4}-\d{2}-\d{2}"$/m);
+  expect(written).not.toContain('date: "2024-01-01"');
+  expect(readdirSync(join(directory, 'out'))).toEqual(['Sample - 1_1_0.html']);
+});
+
+test.skipIf(!pandoc)('--book-version on the command line wins over rebook.bump, and a wrong config value stops the build', (t) => {
+  const directory = workspace(t);
+  writeFileSync(join(directory, 'book.md'), manuscript);
+  writeFileSync(join(directory, 'metadata.yaml'), `${plainMetadata}rebook:\n  bump: "major"\n  formats: "html"\n`);
+  const explicit = run(['build', 'book.md', '--yes', '--dry-run', '--book-version', '1.5.0', '--book-date', '2024-02-02', '--typograf-profile', 'literary-markdown'], directory);
+  expect(explicit.status).toBe(0);
+  expect(explicit.stderr).toContain('1.5.0');
+  expect(explicit.stderr).not.toContain('2.0.0');
+
+  const bumped = run(['build', 'book.md', '--yes', '--dry-run', '--book-date', 'auto', '--typograf-profile', 'literary-markdown'], directory);
+  expect(bumped.status).toBe(0);
+  expect(bumped.stderr).toContain('2.0.0');
+
+  writeFileSync(join(directory, 'metadata.yaml'), `${plainMetadata}rebook:\n  bump: "huge"\n`);
+  const wrongBump = run(['build', 'book.md', '--yes', '--dry-run', '--typograf-profile', 'literary-markdown'], directory);
+  expect(wrongBump.status).toBe(1);
+  expect(wrongBump.stderr).toContain('rebook.bump');
+
+  writeFileSync(join(directory, 'metadata.yaml'), `${plainMetadata}rebook:\n  book-date: "tomorrow"\n`);
+  const wrongDate = run(['build', 'book.md', '--yes', '--dry-run', '--typograf-profile', 'literary-markdown'], directory);
+  expect(wrongDate.status).toBe(1);
+  expect(wrongDate.stderr).toContain('ГГГГ-ММ-ДД или auto');
+  expect(readFileSync(join(directory, 'metadata.yaml'), 'utf8')).toContain('book-date: "tomorrow"');
+});

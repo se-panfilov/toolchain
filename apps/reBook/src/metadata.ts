@@ -37,6 +37,36 @@ export function isLanguageTag(value: string): boolean {
   return value.length <= 35 && languagePattern.test(value);
 }
 
+/** A SemVer increment for the book version. */
+export type Bump = 'major' | 'minor' | 'patch';
+export const bumps: readonly Bump[] = ['major', 'minor', 'patch'];
+/** The --book-date value that selects the current local date. */
+export const autoDate = 'auto';
+
+export function parseBump(value: string): Bump {
+  if ((bumps as readonly string[]).includes(value)) return value as Bump;
+  throw new Error(`--bump: укажите ${bumps.join(', ')}.`);
+}
+
+/**
+ * Increment a SemVer version with the npm rules. Build metadata is removed. A prerelease version moves
+ * to its release first: 1.2.3-beta.1 becomes 1.2.3 for patch, 1.3.0-rc.1 becomes 1.3.0 for minor,
+ * and 2.0.0-rc.1 becomes 2.0.0 for major.
+ */
+export function bumpVersion(version: string, bump: Bump): string {
+  const match = semverPattern.exec(version);
+  if (!match) throw new Error(`Некорректная версия книги: ${version}. Нужен формат SemVer, например 1.2.3.`);
+  const [major, minor, patch] = [BigInt(match[1] ?? '0'), BigInt(match[2] ?? '0'), BigInt(match[3] ?? '0')];
+  const prerelease = match[4] !== undefined;
+  let next: bigint[];
+  if (bump === 'major') next = prerelease && minor === 0n && patch === 0n ? [major, 0n, 0n] : [major + 1n, 0n, 0n];
+  else if (bump === 'minor') next = prerelease && patch === 0n ? [major, minor, 0n] : [major, minor + 1n, 0n];
+  else next = prerelease ? [major, minor, patch] : [major, minor, patch + 1n];
+  const result = next.map(String).join('.');
+  if (!isSemver(result)) throw new Error(`Версия книги после --bump слишком длинная: ${result}.`);
+  return result;
+}
+
 export function localDate(now = new Date()): string {
   return `${String(now.getFullYear())}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 }
@@ -116,6 +146,8 @@ export function renderMetadata(fields: MetadataFields, identifier: string): stri
     '# css-epub or css-html (one format only). A later file wins a tie. css-mode is extend (default:',
     '# keep the built-in stylesheet) or override (drop it). It has no effect without a custom css.',
     '# reference-doc: builtin selects the built-in DOCX template without a question.',
+    '# bump (major, minor, or patch) increments the version without a question. book-date: auto',
+    '# sets the current date without a question.',
     '# rebook:',
     '#   input: ""',
     '#   output: ""',
@@ -127,6 +159,8 @@ export function renderMetadata(fields: MetadataFields, identifier: string): stri
     '#   reference-doc: ""',
     '#   formats: ""',
     '#   mode: ""',
+    '#   bump: ""',
+    '#   book-date: ""',
     '#   typograf-rules: ""',
     '#   typograf-profile: ""',
     ''
@@ -408,6 +442,8 @@ export type RebookConfig = {
   referenceDoc?: string;
   formats?: string;
   mode?: string;
+  bump?: string;
+  bookDate?: string;
   typografRules?: string;
   typografProfile?: string;
 };
@@ -424,6 +460,8 @@ const rebookConfigKeys: Record<string, keyof RebookConfig> = {
   'reference-doc': 'referenceDoc',
   formats: 'formats',
   mode: 'mode',
+  bump: 'bump',
+  'book-date': 'bookDate',
   'typograf-rules': 'typografRules',
   'typograf-profile': 'typografProfile'
 };

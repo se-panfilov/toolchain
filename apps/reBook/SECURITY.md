@@ -16,7 +16,7 @@ This file gives the controls, the trust assumptions, and the residual risks.
 | CSS                     | Each file of the chain (`--css`, `--css-epub`, `--css-html`): a `.css` text file, 1 MB or less.                                                                      |
 | `reference.docx`        | A `.docx` file with a ZIP signature, 32 MB or less.                                                                                                                  |
 | Formats                 | Known profiles or writers that the installed Pandoc lists.                                                                                                           |
-| Version and date        | SemVer and a real `YYYY-MM-DD` date.                                                                                                                                 |
+| Version and date        | SemVer and a real `YYYY-MM-DD` date, or `auto`. `bump` is `major`, `minor`, or `patch`; the incremented version is checked as SemVer again.                          |
 | `init` values           | No control, format, or line separator characters. Length limits.                                                                                                     |
 
 The book text, the metadata, and the Typograf Core whitelist are the protected data.
