@@ -163,8 +163,10 @@ export type PandocContext = {
   dataDir: string;
   metadata: string;
   filter: string;
-  /** One or more CSS files for EPUB and HTML, in link order: an earlier file's rules give way to a later file's rule of the same specificity. */
-  css: string[];
+  /** CSS files for EPUB, in link order: an earlier file's rules give way to a later file's rule of the same specificity. */
+  cssEpub: string[];
+  /** CSS files for HTML, in the same link-order rule as cssEpub. Set independently of it. */
+  cssHtml: string[];
   referenceDoc: string;
   /** Page settings for PDF. The book metadata comes later on the command line, so its values win. */
   pdfDefaults: string;
@@ -183,13 +185,13 @@ export function pandocArguments(target: Target, context: PandocContext, output: 
   const metadata = target.kind === 'pdf' ? [`--metadata-file=${context.pdfDefaults}`, `--metadata-file=${context.metadata}`] : [`--metadata-file=${context.metadata}`];
   const args = [`--data-dir=${context.dataDir}`, ...metadata, `--resource-path=${context.resourcePath}`, `--lua-filter=${context.filter}`];
   if (target.kind === 'epub') {
-    args.push('--to=epub3', '--split-level=1', ...context.css.map((path) => `--css=${path}`));
+    args.push('--to=epub3', '--split-level=1', ...context.cssEpub.map((path) => `--css=${path}`));
     if (context.cover) args.push(`--epub-cover-image=${context.cover}`);
     if (context.mode === 'beta') args.push('--epub-title-page=false');
   } else if (target.kind === 'docx') {
     args.push('--to=docx', `--reference-doc=${context.referenceDoc}`);
   } else if (target.kind === 'html') {
-    args.push('--to=html5', '--standalone', '--embed-resources', ...context.css.map((path) => `--css=${path}`));
+    args.push('--to=html5', '--standalone', '--embed-resources', ...context.cssHtml.map((path) => `--css=${path}`));
   } else if (target.kind === 'fb2') {
     args.push('--to=fb2');
     // FB2 has no option for the cover. The writer reads the cover-image field. The value stays a string.

@@ -802,6 +802,49 @@ test.skipIf(!pandoc)('css-mode without a custom CSS has no effect and only warns
   expect(epubStylesheet(join(directory, 'build', 'Sample - 1_0_0.epub'))).toContain('line-height: 1.45');
 });
 
+/** The `--css=` arguments on the dry-run pandoc line for one Pandoc writer, in the given order. */
+function cssArgsFor(dryRunStderr: string, toFlag: string): string[] {
+  const line = dryRunStderr.split('\n').find((text) => text.includes('[dry-run] pandoc') && text.includes(toFlag));
+  if (line === undefined) throw new Error(`No dry-run pandoc line for ${toFlag} in:\n${dryRunStderr}`);
+  return [...line.matchAll(/--css=(\S+)/g)].map((match) => match[1] ?? '');
+}
+
+test.skipIf(!pandoc)('css-epub and css-html override css for one format only, from the command line', (t) => {
+  const directory = workspace(t);
+  writeFileSync(join(directory, 'book.md'), manuscript);
+  writeFileSync(join(directory, 'shared.css'), '/* SHARED */\n');
+  writeFileSync(join(directory, 'epub-only.css'), '/* EPUB-ONLY */\n');
+  writeFileSync(join(directory, 'metadata.yaml'), plainMetadata);
+
+  const dry = run(['build', 'book.md', '--yes', '--dry-run', '--css', 'shared.css', '--css-epub', 'epub-only.css', '--formats', 'epub,html', '--typograf-profile', 'literary-markdown'], directory);
+  expect(dry.status).toBe(0);
+  // --css-epub wins for EPUB, but HTML still falls back to the shared --css because no --css-html was given.
+  expect(cssArgsFor(dry.stderr, '--to=epub3').at(-1)).toMatch(/epub-only\.css$/);
+  expect(cssArgsFor(dry.stderr, '--to=html5').at(-1)).toMatch(/shared\.css$/);
+});
+
+test.skipIf(!pandoc)('css-epub and css-html act the same from rebook config, independently of each other', (t) => {
+  const directory = workspace(t);
+  writeFileSync(join(directory, 'book.md'), manuscript);
+  writeFileSync(join(directory, 'epub.css'), '/* EPUB-STYLE */\n');
+  writeFileSync(join(directory, 'html.css'), '/* HTML-STYLE */\n');
+  writeFileSync(join(directory, 'metadata.yaml'), `${plainMetadata}rebook:\n  css-epub: "epub.css"\n  css-html: "html.css"\n  formats: "epub,html"\n`);
+
+  const dry = run(['build', 'book.md', '--yes', '--dry-run', '--typograf-profile', 'literary-markdown'], directory);
+  expect(dry.status).toBe(0);
+  expect(cssArgsFor(dry.stderr, '--to=epub3').at(-1)).toMatch(/epub\.css$/);
+  expect(cssArgsFor(dry.stderr, '--to=html5').at(-1)).toMatch(/html\.css$/);
+
+  const built = run(['build', 'book.md', '--yes', '--output', 'out', '--typograf-profile', 'literary-markdown'], directory);
+  expect(built.stderr).not.toContain('Ошибка');
+  expect(built.status).toBe(0);
+  const stylesheet = epubStylesheet(join(directory, 'out', 'Sample - beta - 1_0_0.epub'));
+  // epub.css extends the built-in stylesheet by default (css-mode defaults to extend) and html.css never reaches EPUB.
+  expect(stylesheet).toContain('EPUB-STYLE');
+  expect(stylesheet).toContain('line-height: 1.45');
+  expect(stylesheet).not.toContain('HTML-STYLE');
+});
+
 test.skipIf(!pandoc || process.platform === 'win32' || homebrewTypst)('a PDF requested only through rebook config fails exactly like an explicit --formats pdf', (t) => {
   const directory = workspace(t);
   writeFileSync(join(directory, 'book.md'), '# Глава\n\nТекст.\n');

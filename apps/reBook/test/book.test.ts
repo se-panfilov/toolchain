@@ -123,7 +123,8 @@ const context: PandocContext = {
   dataDir: '/work/data',
   metadata: '/work/metadata.yaml',
   filter: '/assets/scene-breaks.lua',
-  css: ['/assets/epub.css'],
+  cssEpub: ['/assets/epub.css'],
+  cssHtml: ['/assets/epub.css'],
   referenceDoc: '/assets/reference.docx',
   pdfDefaults: '/assets/pdf.yaml',
   cover: '/book/cover.png',
@@ -152,8 +153,14 @@ test('Pandoc arguments keep paths out of option position', () => {
   expect(html).toEqual(expect.arrayContaining(['--to=html5', '--standalone', '--embed-resources', '--css=/assets/epub.css']));
   // The built-in stylesheet and a custom one both become --css, built-in first: a later --css of the
   // same specificity wins, so the custom file extends the built-in one instead of replacing it.
-  const extended = pandocArguments(profiles[0] ?? { key: '', label: '', writer: '', extension: '', kind: 'epub' }, { ...context, css: ['/assets/epub.css', '/book/custom.css'] }, '/o');
+  const extended = pandocArguments(profiles[0] ?? { key: '', label: '', writer: '', extension: '', kind: 'epub' }, { ...context, cssEpub: ['/assets/epub.css', '/book/custom.css'] }, '/o');
   expect(extended.filter((arg) => arg.startsWith('--css='))).toEqual(['--css=/assets/epub.css', '--css=/book/custom.css']);
+  // cssEpub and cssHtml are independent: an EPUB-only override never reaches the HTML target.
+  const epubOnly = pandocArguments(profiles[0] ?? { key: '', label: '', writer: '', extension: '', kind: 'epub' }, { ...context, cssEpub: ['/book/epub-only.css'] }, '/o');
+  expect(epubOnly.filter((arg) => arg.startsWith('--css='))).toEqual(['--css=/book/epub-only.css']);
+  const htmlTarget = profiles.find((item) => item.kind === 'html') ?? { key: '', label: '', writer: '', extension: '', kind: 'html' };
+  const htmlUnaffected = pandocArguments(htmlTarget, { ...context, cssEpub: ['/book/epub-only.css'] }, '/o');
+  expect(htmlUnaffected.filter((arg) => arg.startsWith('--css='))).toEqual(['--css=/assets/epub.css']);
   const production = pandocArguments(profiles[0] ?? { key: '', label: '', writer: '', extension: '', kind: 'epub' }, { ...context, mode: 'production', cover: undefined }, '/o');
   expect(production).not.toContain('--epub-title-page=false');
   expect(production.some((arg) => arg.startsWith('--epub-cover-image'))).toBe(false);
