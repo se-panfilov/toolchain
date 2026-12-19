@@ -91,7 +91,7 @@ The program never replaces an existing file.
 | `--css-epub PATH`         | A CSS file for EPUB only, linked after `--css`.                                                                                                         |
 | `--css-html PATH`         | A CSS file for HTML only, linked after `--css`.                                                                                                         |
 | `--css-mode MODE`         | `extend` (default, keeps the default stylesheet under `--css`/`--css-epub`/`--css-html`) or `override` (drops it). No effect without a custom CSS path. |
-| `--reference-doc PATH`    | A DOCX style template in place of the default `reference.docx`.                                                                                         |
+| `--reference-doc PATH`    | A DOCX style template in place of the default `reference.docx`. `builtin` selects the default template without a question.                              |
 | `--formats LIST`          | Formats with commas: `epub`, `docx` (or `word`), `html`, `fb2`, `pdf`. The default is all five, or all but `pdf` without typst.                         |
 | `--mode MODE`             | `beta` (default) or `production`.                                                                                                                       |
 | `--book-version X`        | The book version in SemVer form.                                                                                                                        |
@@ -142,6 +142,9 @@ A build asks only for the values that neither the command line nor `rebook` give
 A value from `rebook` counts as a deliberate choice, the same as its matching `--option`: for example,
 `rebook.formats` that lists `pdf` fails the build when PDF cannot be made, instead of leaving it out with a warning.
 An unknown field name, a repeated `rebook` section, or a value with nested YAML stops the build with an error.
+An interactive build asks the style question (`Оформление`) when EPUB or HTML has no CSS setting, or when DOCX
+has no `reference-doc`. To keep the built-in DOCX template without this question, use `reference-doc: 'builtin'`
+(or `--reference-doc builtin`). A template file must have the `.docx` extension, so this value never names a file.
 `--overwrite` and the final build confirmation are not part of `rebook`: they are per-run choices, not durable settings.
 
 ### FB2 and PDF

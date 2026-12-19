@@ -115,6 +115,7 @@ export function renderMetadata(fields: MetadataFields, identifier: string): stri
     '# Stylesheets cascade in this order: the built-in EPUB/HTML stylesheet, css (shared), then',
     '# css-epub or css-html (one format only). A later file wins a tie. css-mode is extend (default:',
     '# keep the built-in stylesheet) or override (drop it). It has no effect without a custom css.',
+    '# reference-doc: builtin selects the built-in DOCX template without a question.',
     '# rebook:',
     '#   input: ""',
     '#   output: ""',

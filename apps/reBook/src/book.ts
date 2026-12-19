@@ -22,6 +22,9 @@ export const profiles: readonly Target[] = [
 const aliases: Record<string, string> = { word: 'docx' };
 const writerPattern = /^[a-z0-9][a-z0-9+.-]{0,31}$/;
 
+/** A --reference-doc value that selects the built-in DOCX template on purpose. */
+export const builtinReferenceDoc = 'builtin';
+
 export const limits = { input: 64 * 1024 * 1024, cover: 32 * 1024 * 1024, css: 1024 * 1024, referenceDoc: 32 * 1024 * 1024 };
 
 /** File extension for a Pandoc writer that has no profile. */

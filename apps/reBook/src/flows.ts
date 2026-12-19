@@ -5,6 +5,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import {
   assetDirectory,
   betaNotice,
+  builtinReferenceDoc,
   checkFile,
   checkOutputDirectory,
   checkTargets,
@@ -463,7 +464,10 @@ async function resolveFiles(options: BuildOptions, ask: Asker | undefined, say: 
   };
   const cssEpub = cssChain(cssEpubValue);
   const cssHtml = cssChain(cssHtmlValue);
-  const referenceDoc = checkFile(referenceValue ? resolve(cwd, referenceValue) : join(assets, 'reference.docx'), 'referenceDoc');
+  // builtinReferenceDoc selects the built-in template on purpose, so the interactive build does not ask about it.
+  // A template file cannot have this name, because a template must have the .docx extension.
+  const customReference = referenceValue && referenceValue !== builtinReferenceDoc ? resolve(cwd, referenceValue) : undefined;
+  const referenceDoc = checkFile(customReference ?? join(assets, 'reference.docx'), 'referenceDoc');
 
   let outputValue = merged.output;
   if (outputValue === undefined && ask) outputValue = await askValid(ask, 'Выходной каталог', defaultOutput, (value) => (value === '' ? 'Укажите каталог.' : undefined), say);
