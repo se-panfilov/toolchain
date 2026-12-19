@@ -809,7 +809,7 @@ function cssArgsFor(dryRunStderr: string, toFlag: string): string[] {
   return [...line.matchAll(/--css=(\S+)/g)].map((match) => match[1] ?? '');
 }
 
-test.skipIf(!pandoc)('css-epub and css-html override css for one format only, from the command line', (t) => {
+test.skipIf(!pandoc)('css-epub and css-html cascade after the shared css for their own format only, from the command line', (t) => {
   const directory = workspace(t);
   writeFileSync(join(directory, 'book.md'), manuscript);
   writeFileSync(join(directory, 'shared.css'), '/* SHARED */\n');
@@ -818,9 +818,54 @@ test.skipIf(!pandoc)('css-epub and css-html override css for one format only, fr
 
   const dry = run(['build', 'book.md', '--yes', '--dry-run', '--css', 'shared.css', '--css-epub', 'epub-only.css', '--formats', 'epub,html', '--typograf-profile', 'literary-markdown'], directory);
   expect(dry.status).toBe(0);
-  // --css-epub wins for EPUB, but HTML still falls back to the shared --css because no --css-html was given.
-  expect(cssArgsFor(dry.stderr, '--to=epub3').at(-1)).toMatch(/epub-only\.css$/);
-  expect(cssArgsFor(dry.stderr, '--to=html5').at(-1)).toMatch(/shared\.css$/);
+  // EPUB links the built-in stylesheet, then the shared --css, then --css-epub; HTML has no --css-html.
+  const epub = cssArgsFor(dry.stderr, '--to=epub3');
+  expect(epub).toHaveLength(3);
+  expect(epub[0]).toMatch(/assets[\\/]epub\.css$/);
+  expect(epub[1]).toMatch(/shared\.css$/);
+  expect(epub[2]).toMatch(/epub-only\.css$/);
+  const html = cssArgsFor(dry.stderr, '--to=html5');
+  expect(html).toHaveLength(2);
+  expect(html[0]).toMatch(/assets[\\/]epub\.css$/);
+  expect(html[1]).toMatch(/shared\.css$/);
+});
+
+test.skipIf(!pandoc)('override drops only the built-in stylesheet from the css chain, and a repeated file is linked once', (t) => {
+  const directory = workspace(t);
+  writeFileSync(join(directory, 'book.md'), manuscript);
+  writeFileSync(join(directory, 'shared.css'), '/* SHARED */\n');
+  writeFileSync(join(directory, 'epub-only.css'), '/* EPUB-ONLY */\n');
+  writeFileSync(join(directory, 'metadata.yaml'), plainMetadata);
+
+  const dry = run(
+    [
+      'build',
+      'book.md',
+      '--yes',
+      '--dry-run',
+      '--css',
+      'shared.css',
+      '--css-epub',
+      'epub-only.css',
+      '--css-html',
+      'shared.css',
+      '--css-mode',
+      'override',
+      '--formats',
+      'epub,html',
+      '--typograf-profile',
+      'literary-markdown'
+    ],
+    directory
+  );
+  expect(dry.status).toBe(0);
+  const epub = cssArgsFor(dry.stderr, '--to=epub3');
+  expect(epub).toHaveLength(2);
+  expect(epub[0]).toMatch(/shared\.css$/);
+  expect(epub[1]).toMatch(/epub-only\.css$/);
+  const html = cssArgsFor(dry.stderr, '--to=html5');
+  expect(html).toHaveLength(1);
+  expect(html[0]).toMatch(/shared\.css$/);
 });
 
 test.skipIf(!pandoc)('css-epub and css-html act the same from rebook config, independently of each other', (t) => {
@@ -828,7 +873,8 @@ test.skipIf(!pandoc)('css-epub and css-html act the same from rebook config, ind
   writeFileSync(join(directory, 'book.md'), manuscript);
   writeFileSync(join(directory, 'epub.css'), '/* EPUB-STYLE */\n');
   writeFileSync(join(directory, 'html.css'), '/* HTML-STYLE */\n');
-  writeFileSync(join(directory, 'metadata.yaml'), `${plainMetadata}rebook:\n  css-epub: "epub.css"\n  css-html: "html.css"\n  formats: "epub,html"\n`);
+  writeFileSync(join(directory, 'common.css'), '/* COMMON-STYLE */\n');
+  writeFileSync(join(directory, 'metadata.yaml'), `${plainMetadata}rebook:\n  css: "common.css"\n  css-epub: "epub.css"\n  css-html: "html.css"\n  formats: "epub,html"\n`);
 
   const dry = run(['build', 'book.md', '--yes', '--dry-run', '--typograf-profile', 'literary-markdown'], directory);
   expect(dry.status).toBe(0);
@@ -841,6 +887,7 @@ test.skipIf(!pandoc)('css-epub and css-html act the same from rebook config, ind
   const stylesheet = epubStylesheet(join(directory, 'out', 'Sample - beta - 1_0_0.epub'));
   // epub.css extends the built-in stylesheet by default (css-mode defaults to extend) and html.css never reaches EPUB.
   expect(stylesheet).toContain('EPUB-STYLE');
+  expect(stylesheet).toContain('COMMON-STYLE');
   expect(stylesheet).toContain('line-height: 1.45');
   expect(stylesheet).not.toContain('HTML-STYLE');
 });
