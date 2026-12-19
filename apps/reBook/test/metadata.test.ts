@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import {
+  bumpVersion,
   changedFields,
   checkMetadataUpdate,
   defaultLanguage,
@@ -16,6 +17,7 @@ import {
   isUuidIdentifier,
   type MetadataFields,
   newIdentifier,
+  parseBump,
   parseMetadata,
   parseRebookConfig,
   prepareMetadataUpdate,
@@ -291,4 +293,26 @@ test('a title list uses the main title, and quotes stay in the text', () => {
     }
   };
   expect(parseMetadata(JSON.stringify({ meta })).title).toBe('“Main”');
+});
+
+test('bumpVersion follows the npm increment rules', () => {
+  expect(bumpVersion('1.0.29', 'patch')).toBe('1.0.30');
+  expect(bumpVersion('1.0.29', 'minor')).toBe('1.1.0');
+  expect(bumpVersion('1.0.29', 'major')).toBe('2.0.0');
+  expect(bumpVersion('1.2.3+build.5', 'patch')).toBe('1.2.4');
+  // A prerelease moves to its release first.
+  expect(bumpVersion('1.2.3-beta.1', 'patch')).toBe('1.2.3');
+  expect(bumpVersion('1.3.0-rc.1', 'minor')).toBe('1.3.0');
+  expect(bumpVersion('1.3.1-rc.1', 'minor')).toBe('1.4.0');
+  expect(bumpVersion('2.0.0-rc.1', 'major')).toBe('2.0.0');
+  expect(bumpVersion('2.1.0-rc.1', 'major')).toBe('3.0.0');
+  // Large numbers do not lose precision.
+  expect(bumpVersion('9007199254740993.0.0', 'patch')).toBe('9007199254740993.0.1');
+  expect(() => bumpVersion('1.2', 'patch')).toThrow('Некорректная версия книги');
+});
+
+test('parseBump accepts only major, minor, and patch', () => {
+  expect(parseBump('minor')).toBe('minor');
+  expect(() => parseBump('Patch')).toThrow('--bump');
+  expect(() => parseBump('')).toThrow('--bump');
 });

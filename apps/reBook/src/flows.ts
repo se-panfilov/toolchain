@@ -28,7 +28,10 @@ import {
   writeBetaInput
 } from '@reBook/book';
 import {
+  autoDate,
   type BookMetadata,
+  type Bump,
+  bumpVersion,
   changedFields,
   checkMetadataUpdate,
   commitMetadataUpdate,
@@ -42,6 +45,7 @@ import {
   type MetadataChanges,
   type MetadataFields,
   newIdentifier,
+  parseBump,
   parseMetadata,
   parseRebookConfig,
   type PreparedUpdate,
@@ -97,6 +101,7 @@ export type BuildOptions = {
   formats: string | undefined;
   mode: string | undefined;
   bookVersion: string | undefined;
+  bump: Bump | undefined;
   bookDate: string | undefined;
   typografRules: string | undefined;
   typografProfile: string | undefined;
@@ -286,6 +291,10 @@ type Resolved = {
   typografWhitelist: TypografWhitelist;
   typografGenerated: boolean;
   typst: string | undefined;
+  /** The version increment from --bump or rebook.bump, or undefined. */
+  bump: Bump | undefined;
+  /** The date from --book-date or rebook.book-date, with auto already replaced by the current date. */
+  bookDate: string | undefined;
 };
 
 /**
@@ -313,6 +322,22 @@ async function resolveTypograf(options: BuildOptions, input: string, ask: Asker 
   return { path, whitelist: buildWhitelist(profile), generated: true };
 }
 
+function parseRebookBump(value: string): Bump {
+  try {
+    return parseBump(value);
+  } catch {
+    throw new Error(`Поле rebook.bump в metadata.yaml: укажите major, minor или patch.`);
+  }
+}
+
+/** Replace auto with the current local date. Check the form before any question. */
+function resolveBookDate(value: string | undefined): string | undefined {
+  if (value === undefined) return undefined;
+  const date = value === autoDate ? localDate() : value;
+  if (!isIsoDate(date)) throw new Error(`Некорректная дата книги: ${value}. Нужен формат ГГГГ-ММ-ДД или auto.`);
+  return date;
+}
+
 /**
  * Fill the options that are still undefined from `rebook` in `metadata.yaml`. A command-line parameter
  * always wins: this function never replaces a value that the caller already gave.
@@ -330,6 +355,9 @@ function mergeBuildConfig(options: BuildOptions, config: RebookConfig): BuildOpt
     referenceDoc: options.referenceDoc ?? config.referenceDoc,
     formats: options.formats ?? config.formats,
     mode: options.mode ?? config.mode,
+    // A --book-version on the command line wins over rebook.bump, the same as any other parameter.
+    bump: options.bump ?? (options.bookVersion === undefined && config.bump !== undefined ? parseRebookBump(config.bump) : undefined),
+    bookDate: options.bookDate ?? config.bookDate,
     typografRules: options.typografRules ?? config.typografRules,
     typografProfile: options.typografProfile ?? config.typografProfile
   };
@@ -342,6 +370,7 @@ async function resolveFiles(options: BuildOptions, ask: Asker | undefined, say: 
   // offers to create one further down, before any of the settings questions.
   const config = exists(metadata) ? parseRebookConfig(readMetadataText(metadata)) : {};
   const merged = mergeBuildConfig(options, config);
+  const bookDate = resolveBookDate(merged.bookDate);
 
   let inputValue = merged.input;
   if (inputValue === undefined && ask) inputValue = await askValid(ask, 'Исходный файл Markdown', defaultInput(cwd), fileCheck('input', false), say);
@@ -487,7 +516,9 @@ async function resolveFiles(options: BuildOptions, ask: Asker | undefined, say: 
     typografPath: typograf.path,
     typografWhitelist: typograf.whitelist,
     typografGenerated: typograf.generated,
-    typst
+    typst,
+    bump: merged.bump,
+    bookDate
   };
 }
 
@@ -502,15 +533,19 @@ function readMetadata(pandoc: Pandoc, path: string, dataDir: string): BookMetada
 }
 
 /** Version and date: from options, from questions, or from the file. Values change only through this step. */
-async function resolveChanges(options: BuildOptions, ask: Asker | undefined, say: Say, meta: BookMetadata): Promise<{ version: string; date: string; changes: MetadataChanges }> {
+async function resolveChanges(options: BuildOptions, files: Resolved, ask: Asker | undefined, say: Say, meta: BookMetadata): Promise<{ version: string; date: string; changes: MetadataChanges }> {
   let version = options.bookVersion;
+  if (version === undefined && files.bump !== undefined) {
+    if (!meta.version) throw new Error('В metadata.yaml пустое поле version. --bump поднимает существующую версию. Укажите --book-version, например 0.1.0.');
+    version = bumpVersion(meta.version, files.bump);
+  }
   if (version === undefined && ask)
     version = await askValid(ask, 'Версия книги', meta.version || '0.1.0', (value) => (isSemver(value) ? undefined : 'Нужна версия SemVer, например 1.2.3 или 1.2.3-beta.1.'), say);
   version ??= meta.version;
   if (!version) throw new Error('В metadata.yaml пустое поле version. Укажите --book-version, например 0.1.0.');
   if (!isSemver(version)) throw new Error(`Некорректная версия книги: ${version}. Нужен формат SemVer, например 1.2.3.`);
 
-  let date = options.bookDate;
+  let date = files.bookDate;
   // localDate() always returns a non-empty value, so it is the real default; meta.date never applies here.
   if (date === undefined && ask) date = await askValid(ask, 'Дата книги (ГГГГ-ММ-ДД)', localDate(), (value) => (isIsoDate(value) ? undefined : 'Нужна дата в формате ГГГГ-ММ-ДД.'), say);
   date ??= meta.date;
@@ -562,7 +597,7 @@ export async function runBuild(options: BuildOptions, ask: Asker | undefined, sa
     writeFileSync(sourceCopy, original, { flag: 'wx', mode: 0o600 });
     const before = readMetadata(pandoc, sourceCopy, dataDir);
     if (!before.title) throw new Error('В metadata.yaml нет title.');
-    const { version, date, changes } = await resolveChanges(options, ask, say, before);
+    const { version, date, changes } = await resolveChanges(options, files, ask, say, before);
     const changed = changes.version !== undefined || changes.date !== undefined;
     const buildMetadata = join(work, 'metadata.yaml');
     writeFileSync(buildMetadata, changed ? updateMetadataText(original, changes) : original, { flag: 'wx', mode: 0o600 });

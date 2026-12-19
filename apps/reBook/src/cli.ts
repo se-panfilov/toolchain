@@ -5,6 +5,7 @@ import { stdin, stdout } from 'node:process';
 import { pathToFileURL } from 'node:url';
 
 import { type BuildOptions, defaultMetadata, type InitOptions, runBuild, runInit, type Say } from '@reBook/flows';
+import { bumps, parseBump } from '@reBook/metadata';
 import { PromptCancelled, TerminalPrompts, terminalStyle } from '@reBook/prompts';
 
 // Paths, titles, and Pandoc messages can contain terminal control characters.
@@ -42,7 +43,10 @@ EPUBCheck — по желанию.
                             без typst — все, кроме pdf).
   --mode РЕЖИМ              beta (по умолчанию) или production.
   --book-version ВЕРСИЯ     Версия книги SemVer. Записывается в metadata.yaml.
-  --book-date ДАТА          Дата книги ГГГГ-ММ-ДД. Записывается в metadata.yaml.
+  --bump [ШАГ]              Поднять версию книги без вопроса: major, minor или patch
+                            (по умолчанию patch). Нельзя вместе с --book-version.
+  --book-date ДАТА          Дата книги ГГГГ-ММ-ДД или auto (текущая дата). Записывается
+                            в metadata.yaml.
   --typograf-rules ПУТЬ     Файл правил типографирования (по умолчанию typograf.rules.json рядом с ФАЙЛОМ).
   --typograf-profile ПРОФИЛЬ  default или literary-markdown — профиль для нового файла правил.
   --overwrite               Перезаписать существующие файлы результата.
@@ -116,6 +120,7 @@ export function emptyBuild(): BuildOptions {
     formats: undefined,
     mode: undefined,
     bookVersion: undefined,
+    bump: undefined,
     bookDate: undefined,
     typografRules: undefined,
     typografProfile: undefined,
@@ -170,7 +175,14 @@ export function parseArguments(args: readonly string[]): Command {
     } else if (at === -1 && canonical === '--yes') result.yes = true;
     else if (at === -1 && option === '--dry-run') result.dryRun = true;
     else if (at === -1 && option === '--overwrite' && name === 'build') result.overwrite = true;
-    else throw new Error(`Неизвестный параметр: ${option}. Используйте --help.`);
+    else if (option === '--bump' && name === 'build') {
+      // --bump alone means patch. A separate word after it counts as its value only if it names an increment,
+      // so `--bump book.md` keeps book.md as the manuscript. Use --bump=patch for a manuscript named patch.
+      let value = 'patch';
+      if (at !== -1) value = arg.slice(at + 1);
+      else if ((bumps as readonly string[]).includes(rest[i + 1] ?? '')) value = rest[++i] ?? value;
+      result.bump = parseBump(value);
+    } else throw new Error(`Неизвестный параметр: ${option}. Используйте --help.`);
   }
   if (name === 'init') {
     const init = result as InitOptions;
@@ -179,6 +191,7 @@ export function parseArguments(args: readonly string[]): Command {
   }
   const build = result as BuildOptions;
   if (build.yes && build.input === undefined) throw new Error('С --yes укажите исходный ФАЙЛ.');
+  if (build.bump !== undefined && build.bookVersion !== undefined) throw new Error('Укажите либо --bump, либо --book-version.');
   return { name, options: build };
 }
 
