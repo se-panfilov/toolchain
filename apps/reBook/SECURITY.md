@@ -13,7 +13,7 @@ This file gives the controls, the trust assumptions, and the residual risks.
 | `metadata.yaml`         | A regular file, 1 MB or less. Pandoc reads a private copy.                                                                                                           |
 | Typograf Core whitelist | A regular `.json` file, not empty, 256 KB or less. Every rule name must exist in the installed Typograf Core and match the whitelist locale. `*` masks are rejected. |
 | Cover                   | JPEG, PNG, GIF, or WebP by extension and by file signature. 32 MB or less.                                                                                           |
-| CSS                     | A `.css` text file, 1 MB or less.                                                                                                                                    |
+| CSS                     | Each file of the chain (`--css`, `--css-epub`, `--css-html`): a `.css` text file, 1 MB or less.                                                                      |
 | `reference.docx`        | A `.docx` file with a ZIP signature, 32 MB or less.                                                                                                                  |
 | Formats                 | Known profiles or writers that the installed Pandoc lists.                                                                                                           |
 | Version and date        | SemVer and a real `YYYY-MM-DD` date.                                                                                                                                 |
@@ -139,6 +139,8 @@ Questions restore the raw mode and remove their handlers after an answer, a canc
 
 - A manuscript from another person can make Pandoc read local files that it references, or make network requests.
   Check such a manuscript before the build.
+- A style file from another person can do the same in HTML: Pandoc embeds the files and addresses that `@import`
+  and `url()` name. Check such a style file before the build.
 - The protection from typst packages depends on the removal of raw Typst code and on the escapes of the Pandoc
   Typst writer. A defect in Pandoc that lets book text become Typst code could import a package. typst would
   then download it from the typst package registry into the private cache. The program does not block the network for typst.

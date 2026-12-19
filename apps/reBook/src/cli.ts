@@ -30,9 +30,9 @@ EPUBCheck — по желанию.
   --metadata ПУТЬ           Файл метаданных (по умолчанию metadata.yaml).
   --output КАТАЛОГ          Выходной каталог (по умолчанию build).
   --cover ПУТЬ              Обложка EPUB и FB2: JPEG, PNG, GIF или WebP.
-  --css ПУТЬ                Свой CSS для EPUB и HTML вместо встроенного.
-  --css-epub ПУТЬ           Свой CSS только для EPUB вместо --css (или встроенного).
-  --css-html ПУТЬ           Свой CSS только для HTML вместо --css (или встроенного).
+  --css ПУТЬ                Общий CSS для EPUB и HTML.
+  --css-epub ПУТЬ           CSS только для EPUB, подключается после --css.
+  --css-html ПУТЬ           CSS только для HTML, подключается после --css.
   --css-mode РЕЖИМ          extend (по умолчанию) дополняет встроенный CSS своим; override заменяет
                             его полностью. Действует только вместе с --css, --css-epub, --css-html
                             или их полями в rebook.
