@@ -472,11 +472,10 @@ test.skipIf(!pandoc)('a confirmation replaces only the files that the plan showe
       'Выберите правила типографирования:': 0,
       'Версия книги': '1.0.0',
       'Дата книги (ГГГГ-ММ-ДД)': '2024-01-01',
-      'Перезаписать существующие файлы?': true,
-      'Собрать книгу?': true
+      'Перезаписать существующие файлы?': true
     },
-    // A DOCX file appears after the confirmation. The confirmation did not cover it.
-    { 'Собрать книгу?': () => writeFileSync(docx, 'new docx from elsewhere') }
+    // A DOCX file appears after the plan, while the user reads the overwrite question. The confirmation did not cover it.
+    { 'Перезаписать существующие файлы?': () => writeFileSync(docx, 'new docx from elsewhere') }
   );
   await expect(
     runBuild(
@@ -554,6 +553,9 @@ test.skipIf(!pandoc)('an interactive build that the user stops writes no whiteli
   const directory = workspace(t);
   writeFileSync(join(directory, 'book.md'), manuscript);
   writeFileSync(join(directory, 'metadata.yaml'), plainMetadata);
+  // The build has no final confirmation. The user stops it at the overwrite question for an existing result.
+  mkdirSync(join(directory, 'build'));
+  writeFileSync(join(directory, 'build', 'Sample - 1_0_0.html'), 'old html');
   const script = new Answers({
     'Исходный файл Markdown': join(directory, 'book.md'),
     Форматы: [2],
@@ -563,7 +565,7 @@ test.skipIf(!pandoc)('an interactive build that the user stops writes no whiteli
     'Выберите правила типографирования:': 1,
     'Версия книги': '1.0.0',
     'Дата книги (ГГГГ-ММ-ДД)': '2024-01-01',
-    'Собрать книгу?': false
+    'Перезаписать существующие файлы?': false
   });
   expect(
     await runBuild(
@@ -575,7 +577,8 @@ test.skipIf(!pandoc)('an interactive build that the user stops writes no whiteli
     )
   ).toEqual([]);
   expect(script.asked).toContain('Выберите правила типографирования:');
-  expect(readdirSync(directory).sort()).toEqual(['book.md', 'metadata.yaml']);
+  expect(readdirSync(directory).sort()).toEqual(['book.md', 'build', 'metadata.yaml']);
+  expect(readdirSync(join(directory, 'build'))).toEqual(['Sample - 1_0_0.html']);
 });
 
 /** A synthetic typst: it records its arguments and writes a small PDF file to the output path. */
@@ -913,8 +916,7 @@ test.skipIf(!pandoc)('rebook config answers suppress their matching questions, a
     'Обложка EPUB (пусто — без обложки)': '',
     'Свой CSS': 0,
     'Версия книги': '1.0.0',
-    'Дата книги (ГГГГ-ММ-ДД)': '2024-01-01',
-    'Собрать книгу?': true
+    'Дата книги (ГГГГ-ММ-ДД)': '2024-01-01'
   });
   const result = await runBuild(
     emptyBuild(),
@@ -924,7 +926,7 @@ test.skipIf(!pandoc)('rebook config answers suppress their matching questions, a
     directory
   );
   expect(result).not.toEqual([]);
-  expect(script.asked).toEqual(['Исходный файл Markdown', 'Обложка EPUB (пусто — без обложки)', 'Свой CSS', 'Версия книги', 'Дата книги (ГГГГ-ММ-ДД)', 'Собрать книгу?']);
+  expect(script.asked).toEqual(['Исходный файл Markdown', 'Обложка EPUB (пусто — без обложки)', 'Свой CSS', 'Версия книги', 'Дата книги (ГГГГ-ММ-ДД)']);
   // css: "custom.css" has no css-mode in the config, so the question runs, and index 0 keeps the
   // default extend: the built-in stylesheet and the custom one both end up in the EPUB.
   const stylesheet = epubStylesheet(join(directory, 'out', 'Sample - 1_0_0.epub'));
@@ -944,8 +946,7 @@ test.skipIf(!pandoc)('reference-doc builtin keeps the built-in DOCX template and
     'Исходный файл Markdown': join(directory, 'book.md'),
     'Обложка EPUB (пусто — без обложки)': '',
     'Версия книги': '1.0.0',
-    'Дата книги (ГГГГ-ММ-ДД)': '2024-01-01',
-    'Собрать книгу?': true
+    'Дата книги (ГГГГ-ММ-ДД)': '2024-01-01'
   });
   const result = await runBuild(
     emptyBuild(),
@@ -956,7 +957,7 @@ test.skipIf(!pandoc)('reference-doc builtin keeps the built-in DOCX template and
   );
   expect(result).not.toEqual([]);
   expect(script.asked).not.toContain('Оформление');
-  expect(script.asked).toEqual(['Исходный файл Markdown', 'Обложка EPUB (пусто — без обложки)', 'Версия книги', 'Дата книги (ГГГГ-ММ-ДД)', 'Собрать книгу?']);
+  expect(script.asked).toEqual(['Исходный файл Markdown', 'Обложка EPUB (пусто — без обложки)', 'Версия книги', 'Дата книги (ГГГГ-ММ-ДД)']);
   expect(readdirSync(join(directory, 'out')).sort()).toEqual(['Sample - 1_0_0.docx', 'Sample - 1_0_0.epub']);
 });
 

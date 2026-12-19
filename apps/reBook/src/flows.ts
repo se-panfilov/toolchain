@@ -666,10 +666,8 @@ export async function runBuild(options: BuildOptions, ask: Asker | undefined, sa
       say('Dry-run: книга не собрана, файлы не изменены.', 'success');
       return [];
     }
-    if (ask && !(await ask.confirm('Собрать книгу?', true))) {
-      say('Отменено.');
-      return [];
-    }
+    // No final "build?" question: the user already chose every value, and Ctrl+C stops the build before
+    // any file changes. A replacement of an existing result still needs its own confirmation above.
 
     // Typograf Core runs once over the untouched source. An error here stops the build before Pandoc
     // runs. The previous formatted manuscript, if any, stays on disk, and the build never reads it.

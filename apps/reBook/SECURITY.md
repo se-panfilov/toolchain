@@ -35,7 +35,7 @@ The program does not send them to a network service.
   parse. The checks and the read use one file descriptor. The open does not block on a FIFO.
   A missing file, a directory, or a link to a missing target is rejected.
 - A new whitelist file must also have a `.json` name. It goes to disk only with the results of a successful build,
-  after the confirmation. Writing it never replaces an existing file at the same path.
+  after the plan. Writing it never replaces an existing file at the same path.
 - The formatted manuscript (`*.formatted.md`) and a new whitelist use the same placement step as the result files:
   a temporary file in the target directory, a rename or a hard link, and a rollback when a later step fails.
   A link, a directory, or a file with an ACL at the target path stops the build before Pandoc starts.
