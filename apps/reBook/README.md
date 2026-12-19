@@ -145,7 +145,7 @@ An unknown field name, a repeated `rebook` section, or a value with nested YAML 
 An interactive build asks the style question (`Оформление`) when EPUB or HTML has no CSS setting, or when DOCX
 has no `reference-doc`. To keep the built-in DOCX template without this question, use `reference-doc: 'builtin'`
 (or `--reference-doc builtin`). A template file must have the `.docx` extension, so this value never names a file.
-`--overwrite` and the final build confirmation are not part of `rebook`: they are per-run choices, not durable settings.
+`--overwrite` and the overwrite confirmation are not part of `rebook`: they are per-run choices, not durable settings.
 
 ### FB2 and PDF
 
@@ -183,7 +183,7 @@ The build does these steps:
 1. It reads and checks the metadata with Pandoc.
 2. It asks for the version and the date. The current values are the defaults.
 3. It finds the Typograf Core whitelist, or selects a profile for a new one (see below).
-4. It shows the plan and asks for confirmation.
+4. It shows the plan. When a result file exists, it asks for permission to replace it. There is no other confirmation: use Ctrl+C to stop.
 5. It runs Typograf Core once over the manuscript in a private temporary directory.
 6. It makes each format from the formatted text in the same directory. For PDF, typst makes the PDF from Pandoc's Typst markup.
 7. It runs EPUBCheck on each EPUB file. An EPUBCheck error stops the build.
