@@ -931,3 +931,44 @@ test.skipIf(!pandoc)('rebook config answers suppress their matching questions, a
   expect(stylesheet).toContain('/* custom */');
   expect(stylesheet.length).toBeGreaterThan('/* custom */\n'.length);
 });
+
+test.skipIf(!pandoc)('reference-doc builtin keeps the built-in DOCX template and removes the style question', async (t) => {
+  const directory = workspace(t);
+  writeFileSync(join(directory, 'book.md'), manuscript);
+  writeFileSync(join(directory, 'common.css'), '/* common */\n');
+  writeFileSync(
+    join(directory, 'metadata.yaml'),
+    `${plainMetadata}rebook:\n  css: "common.css"\n  css-mode: "extend"\n  reference-doc: "builtin"\n  formats: "epub,docx"\n  mode: "production"\n  output: "out"\n  typograf-profile: "literary-markdown"\n`
+  );
+  const script = new Answers({
+    'Исходный файл Markdown': join(directory, 'book.md'),
+    'Обложка EPUB (пусто — без обложки)': '',
+    'Версия книги': '1.0.0',
+    'Дата книги (ГГГГ-ММ-ДД)': '2024-01-01',
+    'Собрать книгу?': true
+  });
+  const result = await runBuild(
+    emptyBuild(),
+    script,
+    () => undefined,
+    () => undefined,
+    directory
+  );
+  expect(result).not.toEqual([]);
+  expect(script.asked).not.toContain('Оформление');
+  expect(script.asked).toEqual(['Исходный файл Markdown', 'Обложка EPUB (пусто — без обложки)', 'Версия книги', 'Дата книги (ГГГГ-ММ-ДД)', 'Собрать книгу?']);
+  expect(readdirSync(join(directory, 'out')).sort()).toEqual(['Sample - 1_0_0.docx', 'Sample - 1_0_0.epub']);
+});
+
+test.skipIf(!pandoc)('reference-doc builtin from the command line uses the built-in template, and a file must still be a .docx', (t) => {
+  const directory = workspace(t);
+  writeFileSync(join(directory, 'book.md'), manuscript);
+  writeFileSync(join(directory, 'metadata.yaml'), plainMetadata);
+  const dry = run(['build', 'book.md', '--yes', '--dry-run', '--formats', 'docx', '--reference-doc', 'builtin', '--typograf-profile', 'literary-markdown'], directory);
+  expect(dry.status).toBe(0);
+  expect(dry.stderr).toMatch(/--reference-doc=\S*assets[\\/]reference\.docx/);
+  writeFileSync(join(directory, 'builtin.txt'), 'x');
+  const wrong = run(['build', 'book.md', '--yes', '--dry-run', '--formats', 'docx', '--reference-doc', 'builtin.txt', '--typograf-profile', 'literary-markdown'], directory);
+  expect(wrong.status).toBe(1);
+  expect(wrong.stderr).toContain('Шаблон DOCX');
+});
