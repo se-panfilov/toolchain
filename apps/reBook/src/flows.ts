@@ -90,6 +90,8 @@ export type BuildOptions = {
   cover: string | undefined;
   referenceDoc: string | undefined;
   css: string | undefined;
+  cssEpub: string | undefined;
+  cssHtml: string | undefined;
   cssMode: string | undefined;
   formats: string | undefined;
   mode: string | undefined;
@@ -274,7 +276,8 @@ type Resolved = {
   metadata: string;
   output: string;
   cover: string | undefined;
-  css: string[];
+  cssEpub: string[];
+  cssHtml: string[];
   referenceDoc: string;
   targets: Target[];
   mode: Mode;
@@ -320,6 +323,8 @@ function mergeBuildConfig(options: BuildOptions, config: RebookConfig): BuildOpt
     output: options.output ?? config.output,
     cover: options.cover ?? config.cover,
     css: options.css ?? config.css,
+    cssEpub: options.cssEpub ?? config.cssEpub,
+    cssHtml: options.cssHtml ?? config.cssHtml,
     cssMode: options.cssMode ?? config.cssMode,
     referenceDoc: options.referenceDoc ?? config.referenceDoc,
     formats: options.formats ?? config.formats,
@@ -419,11 +424,16 @@ async function resolveFiles(options: BuildOptions, ask: Asker | undefined, say: 
   if (cover && targets.some((item) => item.kind === 'fb2') && !/\.(?:jpe?g|png)$/i.test(cover)) say('Читалки FB2 обычно показывают обложку только в JPEG или PNG.', 'warning');
 
   const assets = assetDirectory();
-  const usesCss = targets.some((item) => item.kind === 'epub' || item.kind === 'html');
+  const epubUsed = targets.some((item) => item.kind === 'epub');
+  const htmlUsed = targets.some((item) => item.kind === 'html');
   const usesDocx = targets.some((item) => item.kind === 'docx');
   let cssValue = merged.css;
+  const cssEpubValue = merged.cssEpub;
+  const cssHtmlValue = merged.cssHtml;
   let referenceValue = merged.referenceDoc;
-  const askCss = cssValue === undefined && usesCss;
+  // --css-epub and --css-html are CLI/config-only overrides for one format; the shared question below
+  // only fills the remaining gap, for example when --css-epub already covers EPUB but HTML has nothing yet.
+  const askCss = (epubUsed && cssEpubValue === undefined && cssValue === undefined) || (htmlUsed && cssHtmlValue === undefined && cssValue === undefined);
   const askReference = referenceValue === undefined && usesDocx;
   if (ask && (askCss || askReference) && (await ask.select('Оформление', ['Встроенное', 'Свои файлы'], 0)) === 1) {
     if (askCss) cssValue = await askValid(ask, 'Файл CSS для EPUB и HTML (пусто — встроенный)', '', fileCheck('css', true), say);
@@ -433,16 +443,22 @@ async function resolveFiles(options: BuildOptions, ask: Asker | undefined, say: 
   // existing EPUB/HTML look: both files go to Pandoc, and the later one wins for a shared rule.
   // override drops the built-in file and uses only the custom one. The DOCX template has no such
   // flag: --reference-doc already keeps the unset styles of the built-in template.
-  const hasCustomCss = Boolean(cssValue);
+  // --css-epub and --css-html take precedence over --css for their own format only, so an EPUB-only
+  // override never changes HTML, and the other way around.
+  const effectiveEpub = cssEpubValue ?? cssValue;
+  const effectiveHtml = cssHtmlValue ?? cssValue;
+  const hasCustomCss = Boolean(effectiveEpub) || Boolean(effectiveHtml);
   let cssModeValue = merged.cssMode;
   if (hasCustomCss && cssModeValue === undefined && ask) {
     cssModeValue = (await ask.select('Свой CSS', ['Дополняет встроенный', 'Заменяет встроенный'], 0)) === 0 ? 'extend' : 'override';
   }
   const cssMode = parseCssMode(cssModeValue ?? 'extend');
-  if (!hasCustomCss && merged.cssMode !== undefined) say('--css-mode действует только вместе со своим CSS (--css или rebook.css). Используется встроенный CSS.', 'warning');
+  if (!hasCustomCss && merged.cssMode !== undefined) say('--css-mode действует только вместе со своим CSS (--css, --css-epub или --css-html). Используется встроенный CSS.', 'warning');
   const builtinCss = checkFile(join(assets, 'epub.css'), 'css');
-  const customCss = cssValue ? checkFile(resolve(cwd, cssValue), 'css') : undefined;
-  const css = customCss === undefined ? [builtinCss] : cssMode === 'override' ? [customCss] : [builtinCss, customCss];
+  const customEpubCss = effectiveEpub ? checkFile(resolve(cwd, effectiveEpub), 'css') : undefined;
+  const customHtmlCss = effectiveHtml ? checkFile(resolve(cwd, effectiveHtml), 'css') : undefined;
+  const cssEpub = customEpubCss === undefined ? [builtinCss] : cssMode === 'override' ? [customEpubCss] : [builtinCss, customEpubCss];
+  const cssHtml = customHtmlCss === undefined ? [builtinCss] : cssMode === 'override' ? [customHtmlCss] : [builtinCss, customHtmlCss];
   const referenceDoc = checkFile(referenceValue ? resolve(cwd, referenceValue) : join(assets, 'reference.docx'), 'referenceDoc');
 
   let outputValue = merged.output;
@@ -450,7 +466,21 @@ async function resolveFiles(options: BuildOptions, ask: Asker | undefined, say: 
   const output = resolve(cwd, outputValue ?? defaultOutput);
   checkOutputDirectory(output);
   const typograf = await resolveTypograf(merged, input, ask, say, cwd);
-  return { input, metadata, output, cover, css, referenceDoc, targets, mode, typografPath: typograf.path, typografWhitelist: typograf.whitelist, typografGenerated: typograf.generated, typst };
+  return {
+    input,
+    metadata,
+    output,
+    cover,
+    cssEpub,
+    cssHtml,
+    referenceDoc,
+    targets,
+    mode,
+    typografPath: typograf.path,
+    typografWhitelist: typograf.whitelist,
+    typografGenerated: typograf.generated,
+    typst
+  };
 }
 
 function readMetadata(pandoc: Pandoc, path: string, dataDir: string): BookMetadata {
@@ -473,7 +503,7 @@ async function resolveChanges(options: BuildOptions, ask: Asker | undefined, say
   if (!isSemver(version)) throw new Error(`Некорректная версия книги: ${version}. Нужен формат SemVer, например 1.2.3.`);
 
   let date = options.bookDate;
-  if (date === undefined && ask) date = await askValid(ask, 'Дата книги (ГГГГ-ММ-ДД)', meta.date || localDate(), (value) => (isIsoDate(value) ? undefined : 'Нужна дата в формате ГГГГ-ММ-ДД.'), say);
+  if (date === undefined && ask) date = await askValid(ask, 'Дата книги (ГГГГ-ММ-ДД)', localDate() || meta.date, (value) => (isIsoDate(value) ? undefined : 'Нужна дата в формате ГГГГ-ММ-ДД.'), say);
   date ??= meta.date;
   if (!date) throw new Error('В metadata.yaml пустое поле date. Укажите --book-date в формате ГГГГ-ММ-ДД.');
   if (!isIsoDate(date)) throw new Error(`Некорректная дата книги: ${date}. Нужен формат ГГГГ-ММ-ДД.`);
@@ -548,7 +578,7 @@ export async function runBuild(options: BuildOptions, ask: Asker | undefined, sa
     // A written file must never replace an input of the same build, and two written files must not share a path.
     // The check compares real paths and, for existing files, the device and inode, so another spelling of a
     // path, a link in a directory name, or a hard link cannot hide a collision.
-    const protectedInputs = [files.input, files.metadata, ...files.css, files.referenceDoc, files.cover, files.typografGenerated ? undefined : files.typografPath].filter(
+    const protectedInputs = [files.input, files.metadata, ...files.cssEpub, ...files.cssHtml, files.referenceDoc, files.cover, files.typografGenerated ? undefined : files.typografPath].filter(
       (path): path is string => path !== undefined
     );
     const writtenPaths = [...plan.map((item) => item.output), formattedPath, ...(files.typografGenerated ? [files.typografPath] : [])];
@@ -605,7 +635,8 @@ export async function runBuild(options: BuildOptions, ask: Asker | undefined, sa
       dataDir,
       metadata: buildMetadata,
       filter: join(assetDirectory(), 'scene-breaks.lua'),
-      css: files.css,
+      cssEpub: files.cssEpub,
+      cssHtml: files.cssHtml,
       referenceDoc: files.referenceDoc,
       pdfDefaults: join(assetDirectory(), 'pdf.yaml'),
       cover: files.cover,

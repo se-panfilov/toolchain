@@ -81,25 +81,27 @@ The program never replaces an existing file.
 
 `tx-rebook build` asks only for the values that the options do not give.
 
-| Option                    | Purpose                                                                                                                                          |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `FILE`                    | The Markdown manuscript. If the directory has one `.md` file, it is the default. A generated `*.formatted.md` file never counts as this default. |
-| `--metadata PATH`         | The metadata file. The default is `metadata.yaml` in the current directory.                                                                      |
-| `--output DIRECTORY`      | The output directory. The default is `build`.                                                                                                    |
-| `--cover PATH`            | The EPUB and FB2 cover: JPEG, PNG, GIF, or WebP. Without it, EPUB and FB2 have no cover.                                                         |
-| `--css PATH`              | A CSS file for EPUB and HTML, added after the default stylesheet by default.                                                                     |
-| `--css-mode MODE`         | `extend` (default, keeps the default stylesheet under `--css`) or `override` (drops it). No effect without `--css`.                              |
-| `--reference-doc PATH`    | A DOCX style template in place of the default `reference.docx`.                                                                                  |
-| `--formats LIST`          | Formats with commas: `epub`, `docx` (or `word`), `html`, `fb2`, `pdf`. The default is all five, or all but `pdf` without typst.                  |
-| `--mode MODE`             | `beta` (default) or `production`.                                                                                                                |
-| `--book-version X`        | The book version in SemVer form.                                                                                                                 |
-| `--book-date DATE`        | The book date in `YYYY-MM-DD` form.                                                                                                              |
-| `--typograf-rules PATH`   | A Typograf Core whitelist file in place of the one next to the manuscript.                                                                       |
-| `--typograf-profile NAME` | `default` or `literary-markdown`. Used only to build a whitelist that does not exist yet.                                                        |
-| `--overwrite`             | Replaces result files that exist.                                                                                                                |
-| `--dry-run`               | Shows the plan and the Pandoc commands in shell quoting. No file is written.                                                                     |
-| `-y`, `--yes`             | Runs without questions. `FILE` is necessary.                                                                                                     |
-| `--`                      | Ends the options. Use it for a file name that starts with `-`.                                                                                   |
+| Option                    | Purpose                                                                                                                                                 |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `FILE`                    | The Markdown manuscript. If the directory has one `.md` file, it is the default. A generated `*.formatted.md` file never counts as this default.        |
+| `--metadata PATH`         | The metadata file. The default is `metadata.yaml` in the current directory.                                                                             |
+| `--output DIRECTORY`      | The output directory. The default is `build`.                                                                                                           |
+| `--cover PATH`            | The EPUB and FB2 cover: JPEG, PNG, GIF, or WebP. Without it, EPUB and FB2 have no cover.                                                                |
+| `--css PATH`              | A CSS file for EPUB and HTML, added after the default stylesheet by default.                                                                            |
+| `--css-epub PATH`         | A CSS file for EPUB only, in place of `--css` for that format.                                                                                          |
+| `--css-html PATH`         | A CSS file for HTML only, in place of `--css` for that format.                                                                                          |
+| `--css-mode MODE`         | `extend` (default, keeps the default stylesheet under `--css`/`--css-epub`/`--css-html`) or `override` (drops it). No effect without a custom CSS path. |
+| `--reference-doc PATH`    | A DOCX style template in place of the default `reference.docx`.                                                                                         |
+| `--formats LIST`          | Formats with commas: `epub`, `docx` (or `word`), `html`, `fb2`, `pdf`. The default is all five, or all but `pdf` without typst.                         |
+| `--mode MODE`             | `beta` (default) or `production`.                                                                                                                       |
+| `--book-version X`        | The book version in SemVer form.                                                                                                                        |
+| `--book-date DATE`        | The book date in `YYYY-MM-DD` form.                                                                                                                     |
+| `--typograf-rules PATH`   | A Typograf Core whitelist file in place of the one next to the manuscript.                                                                              |
+| `--typograf-profile NAME` | `default` or `literary-markdown`. Used only to build a whitelist that does not exist yet.                                                               |
+| `--overwrite`             | Replaces result files that exist.                                                                                                                       |
+| `--dry-run`               | Shows the plan and the Pandoc commands in shell quoting. No file is written.                                                                            |
+| `-y`, `--yes`             | Runs without questions. `FILE` is necessary.                                                                                                            |
+| `--`                      | Ends the options. Use it for a file name that starts with `-`.                                                                                          |
 
 Options accept `--name value` and `--name=value`.
 A repeated, unknown, or empty option stops the program before it reads a file.
@@ -118,6 +120,8 @@ The name `typst` selects the Pandoc Typst writer and gives a `.typst` markup fil
 #   output: ""
 #   cover: ""
 #   css: ""
+#   css-epub: ""
+#   css-html: ""
 #   css-mode: ""
 #   reference-doc: ""
 #   formats: ""
@@ -264,11 +268,15 @@ These files contain no book data.
 
 Use `--css PATH` (or `rebook.css` in `metadata.yaml`) for a custom EPUB and HTML stylesheet,
 and `--reference-doc PATH` (or `rebook.reference-doc`) for a custom DOCX template, in place of these defaults.
+Use `--css-epub PATH` or `--css-html PATH` (or `rebook.css-epub`/`rebook.css-html`) instead of `--css`
+for one format only; the other format still falls back to `--css`, then to `assets/epub.css`.
+For example, `--css-epub` alone changes EPUB and leaves HTML on the shared or built-in stylesheet.
 
-By default, a custom `--css` extends `assets/epub.css` instead of replacing it: Pandoc links both files,
+By default, a custom stylesheet extends `assets/epub.css` instead of replacing it: Pandoc links both files,
 the default first, so the custom rules win cascade ties and the rest of the default stylesheet still applies.
 Use `--css-mode override` (or `rebook.css-mode: override`) to drop the default stylesheet and keep only the custom one.
-`--css-mode` has no effect without a custom `--css`; FB2 and PDF are never affected, because they do not use CSS.
+`--css-mode` applies to both `--css-epub` and `--css-html` and has no effect without a custom CSS path for
+at least one of them; FB2 and PDF are never affected, because they do not use CSS.
 
 `reference.docx` must contain these paragraph styles for the semantic blocks:
 `Scene Break`, `First Paragraph`, `Book Page`, `Book Page Title`, `Book Page Subheading`, `Story Title`, `Interlude Title`.

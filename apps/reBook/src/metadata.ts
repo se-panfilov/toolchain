@@ -113,12 +113,15 @@ export function renderMetadata(fields: MetadataFields, identifier: string): stri
     '# Build settings for tx-rebook build. Uncomment and fill in a value instead of answering its',
     '# question. A command-line parameter always overrides the matching value here.',
     '# css-mode is extend (default: your css adds to the built-in EPUB/HTML stylesheet) or override',
-    '# (your css replaces it). It has no effect without css.',
+    '# (your css replaces it). It has no effect without css. css-epub and css-html override css for',
+    '# one format only; the other format still falls back to css, then to the built-in stylesheet.',
     '# rebook:',
     '#   input: ""',
     '#   output: ""',
     '#   cover: ""',
     '#   css: ""',
+    '#   css-epub: ""',
+    '#   css-html: ""',
     '#   css-mode: ""',
     '#   reference-doc: ""',
     '#   formats: ""',
@@ -398,6 +401,8 @@ export type RebookConfig = {
   output?: string;
   cover?: string;
   css?: string;
+  cssEpub?: string;
+  cssHtml?: string;
   cssMode?: string;
   referenceDoc?: string;
   formats?: string;
@@ -412,6 +417,8 @@ const rebookConfigKeys: Record<string, keyof RebookConfig> = {
   output: 'output',
   cover: 'cover',
   css: 'css',
+  'css-epub': 'cssEpub',
+  'css-html': 'cssHtml',
   'css-mode': 'cssMode',
   'reference-doc': 'referenceDoc',
   formats: 'formats',
