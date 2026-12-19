@@ -439,15 +439,13 @@ async function resolveFiles(options: BuildOptions, ask: Asker | undefined, say: 
     if (askCss) cssValue = await askValid(ask, 'Файл CSS для EPUB и HTML (пусто — встроенный)', '', fileCheck('css', true), say);
     if (askReference) referenceValue = await askValid(ask, 'Шаблон reference.docx (пусто — встроенный)', '', fileCheck('referenceDoc', true), say);
   }
-  // A user's own CSS extends the built-in stylesheet by default, so a custom file never loses the
-  // existing EPUB/HTML look: both files go to Pandoc, and the later one wins for a shared rule.
-  // override drops the built-in file and uses only the custom one. The DOCX template has no such
-  // flag: --reference-doc already keeps the unset styles of the built-in template.
-  // --css-epub and --css-html take precedence over --css for their own format only, so an EPUB-only
-  // override never changes HTML, and the other way around.
-  const effectiveEpub = cssEpubValue ?? cssValue;
-  const effectiveHtml = cssHtmlValue ?? cssValue;
-  const hasCustomCss = Boolean(effectiveEpub) || Boolean(effectiveHtml);
+  // Each format gets a cascade of stylesheets, in link order: the built-in stylesheet, the shared --css,
+  // then the format's own --css-epub or --css-html. A later file wins a cascade tie, so a format file
+  // only needs the rules that differ from the shared file, and the shared file only needs the rules that
+  // differ from the built-in one. override drops the built-in file and keeps the rest of the chain.
+  // The DOCX template has no such flag: --reference-doc already keeps the unset styles of the built-in template.
+  // --css-epub never reaches HTML and --css-html never reaches EPUB.
+  const hasCustomCss = Boolean(cssValue) || Boolean(cssEpubValue) || Boolean(cssHtmlValue);
   let cssModeValue = merged.cssMode;
   if (hasCustomCss && cssModeValue === undefined && ask) {
     cssModeValue = (await ask.select('Свой CSS', ['Дополняет встроенный', 'Заменяет встроенный'], 0)) === 0 ? 'extend' : 'override';
@@ -455,10 +453,16 @@ async function resolveFiles(options: BuildOptions, ask: Asker | undefined, say: 
   const cssMode = parseCssMode(cssModeValue ?? 'extend');
   if (!hasCustomCss && merged.cssMode !== undefined) say('--css-mode действует только вместе со своим CSS (--css, --css-epub или --css-html). Используется встроенный CSS.', 'warning');
   const builtinCss = checkFile(join(assets, 'epub.css'), 'css');
-  const customEpubCss = effectiveEpub ? checkFile(resolve(cwd, effectiveEpub), 'css') : undefined;
-  const customHtmlCss = effectiveHtml ? checkFile(resolve(cwd, effectiveHtml), 'css') : undefined;
-  const cssEpub = customEpubCss === undefined ? [builtinCss] : cssMode === 'override' ? [customEpubCss] : [builtinCss, customEpubCss];
-  const cssHtml = customHtmlCss === undefined ? [builtinCss] : cssMode === 'override' ? [customHtmlCss] : [builtinCss, customHtmlCss];
+  const sharedCss = cssValue ? checkFile(resolve(cwd, cssValue), 'css') : undefined;
+  const cssChain = (formatValue: string | undefined): string[] => {
+    const formatCss = formatValue ? checkFile(resolve(cwd, formatValue), 'css') : undefined;
+    const custom = [sharedCss, formatCss].filter((path): path is string => path !== undefined);
+    // The same file twice adds nothing to the cascade: keep its first, earlier position.
+    const chain = custom.length === 0 || cssMode === 'extend' ? [builtinCss, ...custom] : custom;
+    return chain.filter((path, index) => chain.indexOf(path) === index);
+  };
+  const cssEpub = cssChain(cssEpubValue);
+  const cssHtml = cssChain(cssHtmlValue);
   const referenceDoc = checkFile(referenceValue ? resolve(cwd, referenceValue) : join(assets, 'reference.docx'), 'referenceDoc');
 
   let outputValue = merged.output;
