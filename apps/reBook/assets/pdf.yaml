@@ -4,3 +4,5 @@ margin:
   x: 2cm
   y: 2cm
 fontsize: 11pt
+# Коэффициент интерлиньяжа штатного шаблона Pandoc для Typst.
+linestretch: 1.21
