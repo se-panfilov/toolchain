@@ -269,7 +269,7 @@ The manuscript does not change. The program writes the changed text into a tempo
 
 ### Default styles
 
-The package contains `assets/epub.css`, `assets/pdf.yaml`, `assets/reference.docx`, and `assets/scene-breaks.lua`.
+The package contains `assets/epub.css`, `assets/html.css`, `assets/pdf.yaml`, `assets/reference.docx`, and `assets/scene-breaks.lua`.
 These files contain no book data.
 
 Use `--css PATH` (or `rebook.css` in `metadata.yaml`) for a custom EPUB and HTML stylesheet,
