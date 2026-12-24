@@ -124,3 +124,27 @@ p.book-page-text {
   text-align: center;
   margin: 0.4em 0;
 }
+
+.story {
+  border-left: 0.12em solid currentColor;
+  margin: 1.2em 0;
+  padding-left: 1em;
+}
+
+.story blockquote {
+  margin: 0;
+  padding: 0;
+  border: none;
+  font: inherit;
+  color: inherit;
+  text-align: inherit;
+}
+
+.story blockquote p {
+  text-indent: 0;
+  margin: 0;
+}
+
+.story blockquote p + p {
+  margin-top: 0.4em;
+}
