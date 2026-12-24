@@ -77,16 +77,16 @@ test('output names cannot leave the output directory', () => {
 
 test('the default assets are in the package and contain no book data', () => {
   const directory = assetDirectory();
-  expect(readdirSync(directory).sort()).toEqual(['epub.css', 'pdf.yaml', 'reference.docx', 'scene-breaks.lua']);
+  expect(readdirSync(directory).sort()).toEqual(['epub.css', 'html.css', 'pdf.yaml', 'reference.docx', 'scene-breaks.lua']);
   const docx = readFileSync(join(directory, 'reference.docx')).toString('latin1');
   expect(docx.startsWith('PK\x03\x04')).toBe(true);
-  for (const name of ['epub.css', 'pdf.yaml', 'scene-breaks.lua']) expect(readFileSync(join(directory, name), 'utf8')).not.toMatch(/urn:uuid|@|https?:/);
+  for (const name of ['epub.css', 'html.css', 'pdf.yaml', 'scene-breaks.lua']) expect(readFileSync(join(directory, name), 'utf8')).not.toMatch(/urn:uuid|@|https?:/);
   // The PDF page settings have only layout fields, no book data.
   const keys = readFileSync(join(directory, 'pdf.yaml'), 'utf8')
     .split('\n')
     .filter((line) => /^[a-z]/.test(line))
     .map((line) => line.split(':')[0]);
-  expect(keys).toEqual(['papersize', 'margin', 'fontsize']);
+  expect(keys).toEqual(['papersize', 'margin', 'fontsize', 'linestretch']);
 });
 
 test('file checks accept real files of the expected type only', (t) => {
