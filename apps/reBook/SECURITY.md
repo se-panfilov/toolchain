@@ -157,7 +157,7 @@ Questions restore the raw mode and remove their handlers after an answer, a canc
 
 ## Distribution
 
-The package contains the compiled modules, `assets/epub.css`, `assets/pdf.yaml`, `assets/reference.docx`, `assets/scene-breaks.lua`, `README.md`, `SECURITY.md`, and `LICENSE`.
+The package contains the compiled modules, `assets/epub.css`, `assets/html.css`, `assets/pdf.yaml`, `assets/reference.docx`, `assets/scene-breaks.lua`, `README.md`, `SECURITY.md`, and `LICENSE`.
 The assets contain no author, title, identifier, or other book data.
 The package has one runtime dependency, `typograf`, pinned to an exact version, and no installation scripts.
 No manuscript, whitelist, or other user data is bundled into the package.

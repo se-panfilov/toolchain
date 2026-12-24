@@ -828,9 +828,33 @@ test.skipIf(!pandoc)('css-epub and css-html cascade after the shared css for the
   expect(epub[1]).toMatch(/shared\.css$/);
   expect(epub[2]).toMatch(/epub-only\.css$/);
   const html = cssArgsFor(dry.stderr, '--to=html5');
+  expect(html).toHaveLength(3);
+  expect(html[0]).toMatch(/assets[\\/]epub\.css$/);
+  expect(html[1]).toMatch(/assets[\\/]html\.css$/);
+  expect(html[2]).toMatch(/shared\.css$/);
+});
+
+test.skipIf(!pandoc)('the built-in HTML stylesheet is epub.css then html.css, and the built-in EPUB stylesheet is epub.css only', (t) => {
+  const directory = workspace(t);
+  writeFileSync(join(directory, 'book.md'), manuscript);
+  writeFileSync(join(directory, 'metadata.yaml'), plainMetadata);
+
+  const dry = run(['build', 'book.md', '--yes', '--dry-run', '--formats', 'epub,html', '--typograf-profile', 'literary-markdown'], directory);
+  expect(dry.status).toBe(0);
+  const epub = cssArgsFor(dry.stderr, '--to=epub3');
+  expect(epub).toHaveLength(1);
+  expect(epub[0]).toMatch(/assets[\\/]epub\.css$/);
+  const html = cssArgsFor(dry.stderr, '--to=html5');
   expect(html).toHaveLength(2);
   expect(html[0]).toMatch(/assets[\\/]epub\.css$/);
-  expect(html[1]).toMatch(/shared\.css$/);
+  expect(html[1]).toMatch(/assets[\\/]html\.css$/);
+
+  const built = run(['build', 'book.md', '--yes', '--formats', 'epub,html', '--output', 'out', '--typograf-profile', 'literary-markdown', '--mode', 'production'], directory);
+  expect(built.status).toBe(0);
+  const page = readFileSync(join(directory, 'out', 'Sample - 1_0_0.html'), 'utf8');
+  expect(page).toContain('line-height: 1.45');
+  expect(page).toContain('max-width: 40em');
+  expect(epubStylesheet(join(directory, 'out', 'Sample - 1_0_0.epub'))).not.toContain('max-width: 40em');
 });
 
 test.skipIf(!pandoc)('override drops only the built-in stylesheet from the css chain, and a repeated file is linked once', (t) => {

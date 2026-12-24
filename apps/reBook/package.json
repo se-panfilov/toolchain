@@ -1,6 +1,6 @@
 {
   "name": "tx-rebook",
-  "version": "2.4.0",
+  "version": "2.4.1",
   "description": "Interactive build of EPUB, DOCX, HTML, FB2, and PDF books from a Markdown manuscript with Pandoc",
   "private": false,
   "type": "module",
@@ -20,6 +20,7 @@
     "dist/src/tools.js",
     "dist/src/typograf.js",
     "assets/epub.css",
+    "assets/html.css",
     "assets/pdf.yaml",
     "assets/reference.docx",
     "assets/scene-breaks.lua",

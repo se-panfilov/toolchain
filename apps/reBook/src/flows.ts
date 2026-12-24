@@ -482,17 +482,19 @@ async function resolveFiles(options: BuildOptions, ask: Asker | undefined, say: 
   }
   const cssMode = parseCssMode(cssModeValue ?? 'extend');
   if (!hasCustomCss && merged.cssMode !== undefined) say('--css-mode действует только вместе со своим CSS (--css, --css-epub или --css-html). Используется встроенный CSS.', 'warning');
-  const builtinCss = checkFile(join(assets, 'epub.css'), 'css');
+  // The built-in HTML stylesheet is epub.css followed by html.css, which adds only the page layout of a web page.
+  const builtinEpubCss = [checkFile(join(assets, 'epub.css'), 'css')];
+  const builtinHtmlCss = [...builtinEpubCss, checkFile(join(assets, 'html.css'), 'css')];
   const sharedCss = cssValue ? checkFile(resolve(cwd, cssValue), 'css') : undefined;
-  const cssChain = (formatValue: string | undefined): string[] => {
+  const cssChain = (builtin: string[], formatValue: string | undefined): string[] => {
     const formatCss = formatValue ? checkFile(resolve(cwd, formatValue), 'css') : undefined;
     const custom = [sharedCss, formatCss].filter((path): path is string => path !== undefined);
     // The same file twice adds nothing to the cascade: keep its first, earlier position.
-    const chain = custom.length === 0 || cssMode === 'extend' ? [builtinCss, ...custom] : custom;
+    const chain = custom.length === 0 || cssMode === 'extend' ? [...builtin, ...custom] : custom;
     return chain.filter((path, index) => chain.indexOf(path) === index);
   };
-  const cssEpub = cssChain(cssEpubValue);
-  const cssHtml = cssChain(cssHtmlValue);
+  const cssEpub = cssChain(builtinEpubCss, cssEpubValue);
+  const cssHtml = cssChain(builtinHtmlCss, cssHtmlValue);
   // builtinReferenceDoc selects the built-in template on purpose, so the interactive build does not ask about it.
   // A template file cannot have this name, because a template must have the .docx extension.
   const customReference = referenceValue && referenceValue !== builtinReferenceDoc ? resolve(cwd, referenceValue) : undefined;

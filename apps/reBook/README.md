@@ -269,7 +269,7 @@ The manuscript does not change. The program writes the changed text into a tempo
 
 ### Default styles
 
-The package contains `assets/epub.css`, `assets/pdf.yaml`, `assets/reference.docx`, and `assets/scene-breaks.lua`.
+The package contains `assets/epub.css`, `assets/html.css`, `assets/pdf.yaml`, `assets/reference.docx`, and `assets/scene-breaks.lua`.
 These files contain no book data.
 
 Use `--css PATH` (or `rebook.css` in `metadata.yaml`) for a custom EPUB and HTML stylesheet,
@@ -278,13 +278,14 @@ Use `--css-epub PATH` or `--css-html PATH` (or `rebook.css-epub`/`rebook.css-htm
 
 Each format gets a cascade of stylesheets. Pandoc links them in this order, and a later file wins a cascade tie:
 
-1. `assets/epub.css`, the built-in stylesheet;
+1. the built-in stylesheet: `assets/epub.css` for EPUB, and `assets/epub.css` then `assets/html.css` for HTML;
 2. `--css`, the shared stylesheet;
 3. `--css-epub` for EPUB, or `--css-html` for HTML.
 
 Every custom file is optional. Keep the rules for both formats in `--css`, and put only the differences into
 the format files. `--css-epub` never reaches HTML, and `--css-html` never reaches EPUB.
 A file that appears twice in one chain is linked once, at its first position.
+`assets/html.css` contains only the page layout of the HTML file: the text width and the page margins.
 
 ```yaml
 rebook:
@@ -295,6 +296,7 @@ rebook:
 
 By default (`--css-mode extend`) the chain starts with the built-in stylesheet.
 Use `--css-mode override` (or `rebook.css-mode: override`) to drop the built-in stylesheet and keep only the custom files.
+For HTML, `override` drops both `assets/epub.css` and `assets/html.css`.
 `--css-mode` has no effect without at least one custom CSS file; FB2 and PDF are never affected, because they do not use CSS.
 
 Pandoc does not copy files that a stylesheet loads with `@import` into an EPUB. Use the chain instead of `@import`.
