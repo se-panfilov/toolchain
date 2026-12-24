@@ -142,8 +142,8 @@ export function renderMetadata(fields: MetadataFields, identifier: string): stri
     '',
     '# Build settings for tx-rebook build. Uncomment and fill in a value instead of answering its',
     '# question. A command-line parameter always overrides the matching value here.',
-    '# Stylesheets cascade in this order: the built-in EPUB/HTML stylesheet, css (shared), then',
-    '# css-epub or css-html (one format only). A later file wins a tie. css-mode is extend (default:',
+    '# Stylesheets cascade in this order: the built-in EPUB/HTML/FB2 stylesheet, css (shared), then',
+    '# css-epub, css-html, or css-fb2 (one format only). A later file wins a tie. css-mode is extend (default:',
     '# keep the built-in stylesheet) or override (drop it). It has no effect without a custom css.',
     '# reference-doc: builtin selects the built-in DOCX template without a question.',
     '# bump (major, minor, or patch) increments the version without a question. book-date: auto',
@@ -155,6 +155,7 @@ export function renderMetadata(fields: MetadataFields, identifier: string): stri
     '#   css: ""',
     '#   css-epub: ""',
     '#   css-html: ""',
+    '#   css-fb2: ""',
     '#   css-mode: ""',
     '#   reference-doc: ""',
     '#   formats: ""',
@@ -438,6 +439,7 @@ export type RebookConfig = {
   css?: string;
   cssEpub?: string;
   cssHtml?: string;
+  cssFb2?: string;
   cssMode?: string;
   referenceDoc?: string;
   formats?: string;
@@ -456,6 +458,7 @@ const rebookConfigKeys: Record<string, keyof RebookConfig> = {
   css: 'css',
   'css-epub': 'cssEpub',
   'css-html': 'cssHtml',
+  'css-fb2': 'cssFb2',
   'css-mode': 'cssMode',
   'reference-doc': 'referenceDoc',
   formats: 'formats',

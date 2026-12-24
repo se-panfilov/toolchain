@@ -31,12 +31,13 @@ EPUBCheck — по желанию.
   --metadata ПУТЬ           Файл метаданных (по умолчанию metadata.yaml).
   --output КАТАЛОГ          Выходной каталог (по умолчанию build).
   --cover ПУТЬ              Обложка EPUB и FB2: JPEG, PNG, GIF или WebP.
-  --css ПУТЬ                Общий CSS для EPUB и HTML.
+  --css ПУТЬ                Общий CSS для EPUB, HTML и FB2.
   --css-epub ПУТЬ           CSS только для EPUB, подключается после --css.
   --css-html ПУТЬ           CSS только для HTML, подключается после --css.
+  --css-fb2 ПУТЬ            CSS только для FB2, подключается после --css.
   --css-mode РЕЖИМ          extend (по умолчанию) дополняет встроенный CSS своим; override заменяет
-                            его полностью. Действует только вместе с --css, --css-epub, --css-html
-                            или их полями в rebook.
+                            его полностью. Действует только вместе с --css, --css-epub, --css-html,
+                            --css-fb2 или их полями в rebook.
   --reference-doc ПУТЬ      Свой шаблон стилей DOCX вместо встроенного. builtin — встроенный
                             шаблон без вопроса.
   --formats СПИСОК          Форматы через запятую: epub,docx,html,fb2,pdf (по умолчанию все;
@@ -95,6 +96,7 @@ const buildValues = {
   '--css': 'css',
   '--css-epub': 'cssEpub',
   '--css-html': 'cssHtml',
+  '--css-fb2': 'cssFb2',
   '--css-mode': 'cssMode',
   '--reference-doc': 'referenceDoc',
   '--formats': 'formats',
@@ -116,6 +118,7 @@ export function emptyBuild(): BuildOptions {
     css: undefined,
     cssEpub: undefined,
     cssHtml: undefined,
+    cssFb2: undefined,
     cssMode: undefined,
     formats: undefined,
     mode: undefined,

@@ -77,10 +77,11 @@ test('output names cannot leave the output directory', () => {
 
 test('the default assets are in the package and contain no book data', () => {
   const directory = assetDirectory();
-  expect(readdirSync(directory).sort()).toEqual(['epub.css', 'html.css', 'pdf.yaml', 'reference.docx', 'scene-breaks.lua']);
+  expect(readdirSync(directory).sort()).toEqual(['common.css', 'epub.css', 'fb2.css', 'html.css', 'pdf.typ', 'pdf.yaml', 'reference.docx', 'scene-breaks.lua']);
   const docx = readFileSync(join(directory, 'reference.docx')).toString('latin1');
   expect(docx.startsWith('PK\x03\x04')).toBe(true);
-  for (const name of ['epub.css', 'html.css', 'pdf.yaml', 'scene-breaks.lua']) expect(readFileSync(join(directory, name), 'utf8')).not.toMatch(/urn:uuid|@|https?:/);
+  for (const name of ['common.css', 'epub.css', 'fb2.css', 'html.css', 'pdf.typ', 'pdf.yaml', 'scene-breaks.lua'])
+    expect(readFileSync(join(directory, name), 'utf8')).not.toMatch(/urn:uuid|@|https?:/);
   // The PDF page settings have only layout fields, no book data.
   const keys = readFileSync(join(directory, 'pdf.yaml'), 'utf8')
     .split('\n')
@@ -127,6 +128,7 @@ const context: PandocContext = {
   cssHtml: ['/assets/epub.css'],
   referenceDoc: '/assets/reference.docx',
   pdfDefaults: '/assets/pdf.yaml',
+  pdfStyles: '/assets/pdf.typ',
   cover: '/book/cover.png',
   mode: 'beta',
   resourcePath: '/book',

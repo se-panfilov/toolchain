@@ -1,3 +1,6 @@
+/* Styles for HTML only. Linked after common.css. */
+
+/* Without a stylesheet, Pandoc limits the text width. With a stylesheet, it does not. */
 body {
   max-width: 40em;
   margin: 0 auto;

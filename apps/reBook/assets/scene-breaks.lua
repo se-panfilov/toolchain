@@ -84,6 +84,68 @@ local function make_docx_page_break_block()
   )
 end
 
+local function typst(text)
+  return pandoc.RawBlock("typst", text)
+end
+
+local function is_styled_title(block)
+  return block and block.t == "Header"
+    and has_any_class(block, { "story-title", "interlude-title", "book-page-title" })
+end
+
+-- PDF: a title with a semantic class goes into rebook-title from pdf.typ, which centers it.
+local function insert_typst_title(out, header)
+  table.insert(out, typst(("#rebook-title(level: %d, interlude: %s)["):format(
+    header.level, tostring(has_class(header, "interlude-title")))))
+  table.insert(out, header)
+  table.insert(out, typst("]"))
+end
+
+-- A flashback block (::: {.story}). A quote inside it is only markup for EPUB and HTML, so DOCX
+-- and PDF get its paragraphs without the quote.
+local function style_story_div(div)
+  local content = {}
+  for _, block in ipairs(div.content) do
+    if block.t == "BlockQuote" then
+      for _, child in ipairs(block.content) do
+        table.insert(content, child)
+      end
+    else
+      table.insert(content, block)
+    end
+  end
+  if #content == 0 then
+    return nil
+  end
+
+  if FORMAT:match("typst") then
+    local out = { typst("#rebook-story[") }
+    for _, block in ipairs(content) do
+      table.insert(out, block)
+    end
+    table.insert(out, typst("]"))
+    return out
+  end
+
+  local out = {}
+  for index, block in ipairs(content) do
+    if block.t == "Para" or block.t == "Plain" then
+      local style = "Flashback Middle"
+      if #content == 1 then
+        style = "Flashback Single"
+      elseif index == 1 then
+        style = "Flashback First"
+      elseif index == #content then
+        style = "Flashback Last"
+      end
+      table.insert(out, pandoc.Div({ pandoc.Para(block.content) }, pandoc.Attr("", {}, { ["custom-style"] = style })))
+    else
+      table.insert(out, block)
+    end
+  end
+  return out
+end
+
 local function make_scene_break()
   local content = {
     pandoc.Str("*"),
@@ -146,7 +208,13 @@ local function style_book_page_div(div)
         table.insert(styled_blocks, pandoc.Header(block.level, block.content, pandoc.Attr(block.attr.identifier, classes, attrs)))
       end
     elseif block.t == "Para" or block.t == "Plain" then
-      table.insert(styled_blocks, pandoc.Para(block.c, pandoc.Attr("", { "book-page-text" })))
+      local para = pandoc.Para(block.c, pandoc.Attr("", { "book-page-text" }))
+      if FORMAT:match("docx") then
+        -- A paragraph that opens the page gets the style of the page, a later paragraph gets Book Page Text.
+        local style_name = #styled_blocks == 0 and "Book Page" or "Book Page Text"
+        para = pandoc.Div({ para }, pandoc.Attr("", {}, { ["custom-style"] = style_name }))
+      end
+      table.insert(styled_blocks, para)
     else
       table.insert(styled_blocks, block)
     end
@@ -163,6 +231,18 @@ local function style_book_page_div(div)
 
   if FORMAT:match("docx") then
     attrs["custom-style"] = "Book Page"
+  end
+
+  if FORMAT:match("typst") then
+    local titled = {}
+    for _, block in ipairs(styled_blocks) do
+      if is_styled_title(block) then
+        insert_typst_title(titled, block)
+      else
+        table.insert(titled, block)
+      end
+    end
+    styled_blocks = titled
   end
 
   return pandoc.Div(styled_blocks, pandoc.Attr(div.attr.identifier, classes, attrs))
@@ -242,6 +322,33 @@ local function drop_raw_typst(el)
   return nil
 end
 
+-- PDF page layout. The functions come from pdf.typ. A page break goes before the text after the title
+-- page, before a story or interlude title of level 1, and around a book page. A weak break never adds
+-- an empty page. The beta notice stays on the title page.
+local function typst_layout(blocks)
+  local out = { typst("#show: rebook-body") }
+  local first = true
+  for _, block in ipairs(blocks) do
+    local beta_notice = block.t == "Div" and has_class(block, "beta-notice")
+    local book_page = is_book_page_div(block) and #block.content > 0
+    if not beta_notice and (first or book_page or is_semantic_title_header(block)) then
+      table.insert(out, typst("#pagebreak(weak: true)"))
+      first = false
+    end
+    if book_page then
+      table.insert(out, typst("#rebook-book-page["))
+      table.insert(out, block)
+      table.insert(out, typst("]"))
+      table.insert(out, typst("#pagebreak(weak: true)"))
+    elseif is_styled_title(block) then
+      insert_typst_title(out, block)
+    else
+      table.insert(out, block)
+    end
+  end
+  return out
+end
+
 function Pandoc(doc)
   if FORMAT:match("typst") then
     doc = doc:walk({ RawBlock = drop_raw_typst, RawInline = drop_raw_typst })
@@ -307,6 +414,12 @@ function Pandoc(doc)
         first_after_scene_break_pending = false
         first_after_title_pending = false
         previous_significant = block
+      elseif FORMAT:match("docx") and block.t == "Div" and has_class(block, "story") then
+        -- In DOCX the paragraph after a flashback block starts without a first-line indent, as after a title.
+        table.insert(out, block)
+        first_after_scene_break_pending = false
+        first_after_title_pending = true
+        previous_significant = block
       elseif first_after_scene_break_pending then
         if block.t == "Para" or block.t == "Plain" then
           if paragraph_text(block) == "" then
@@ -346,5 +459,19 @@ function Pandoc(doc)
     end
   end
 
-  return pandoc.Pandoc(out, doc.meta)
+  local result = pandoc.Pandoc(out, doc.meta)
+  if FORMAT:match("docx") or FORMAT:match("typst") then
+    result = result:walk({
+      Div = function(div)
+        if has_class(div, "story") then
+          return style_story_div(div)
+        end
+        return nil
+      end,
+    })
+  end
+  if FORMAT:match("typst") then
+    result.blocks = typst_layout(result.blocks)
+  end
+  return result
 end
