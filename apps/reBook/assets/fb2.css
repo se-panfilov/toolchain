@@ -1,0 +1,30 @@
+/*
+ * Styles for FB2 only. Linked after common.css and embedded into the book.
+ * Simple selectors and explicit values for readers with limited CSS support.
+ */
+p {
+  text-indent: 0;
+  margin-top: 0;
+  margin-bottom: 0.35em;
+  line-height: 1.5;
+}
+
+/* The space between paragraphs comes from margin-bottom above, not from common.css. */
+p + p {
+  margin-top: 0;
+}
+
+title p {
+  margin-bottom: 0;
+}
+
+cite {
+  border-left: 0.12em solid currentColor;
+  margin: 1.2em 0;
+  padding-left: 1em;
+  font-style: normal;
+}
+
+cite p {
+  margin-bottom: 0.4em;
+}

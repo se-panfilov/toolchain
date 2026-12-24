@@ -13,7 +13,7 @@ This file gives the controls, the trust assumptions, and the residual risks.
 | `metadata.yaml`         | A regular file, 1 MB or less. Pandoc reads a private copy.                                                                                                           |
 | Typograf Core whitelist | A regular `.json` file, not empty, 256 KB or less. Every rule name must exist in the installed Typograf Core and match the whitelist locale. `*` masks are rejected. |
 | Cover                   | JPEG, PNG, GIF, or WebP by extension and by file signature. 32 MB or less.                                                                                           |
-| CSS                     | Each file of the chain (`--css`, `--css-epub`, `--css-html`): a `.css` text file, 1 MB or less.                                                                      |
+| CSS                     | Each file of the chain (`--css`, `--css-epub`, `--css-html`, `--css-fb2`): a `.css` text file, 1 MB or less.                                                         |
 | `reference.docx`        | A `.docx` file with a ZIP signature, 32 MB or less.                                                                                                                  |
 | Formats                 | Known profiles or writers that the installed Pandoc lists.                                                                                                           |
 | Version and date        | SemVer and a real `YYYY-MM-DD` date, or `auto`. `bump` is `major`, `minor`, or `patch`; the incremented version is checked as SemVer again.                          |
@@ -71,6 +71,12 @@ The program does not send them to a network service.
 - The Lua filter removes raw Typst code (`{=typst}` blocks and inline code) from the manuscript and the metadata
   before the Typst writer runs. Pandoc escapes the other text and the metadata values, so the markup has no
   `#import` or `#include` from the book.
+- After this removal, the Lua filter adds calls of the built-in layout functions from `assets/pdf.typ`, such as
+  `#rebook-story[` and `#pagebreak(weak: true)`. These calls are fixed text and contain no book text.
+  Pandoc adds `assets/pdf.typ` before the body with `--include-in-header`. The file has no `#import` or `#include`.
+- The Pandoc FB2 writer has no CSS option. After Pandoc, the build reads the CSS chain again, escapes `&`, `<`,
+  and `>` for XML, and puts the text into one `stylesheet` element of the private FB2 copy. A CSS file thus
+  cannot add XML elements to the book. Each file must still be 1 MB or less when the build reads it again.
 - typst gets empty private directories for `--package-path` and `--package-cache-path`. It does not read the
   local packages of the user and does not write into the user package cache. The directories are deleted with the work directory.
 - PDF needs Pandoc 3.2 or later. In earlier versions, `--extract-media` can write files outside the media
@@ -157,7 +163,7 @@ Questions restore the raw mode and remove their handlers after an answer, a canc
 
 ## Distribution
 
-The package contains the compiled modules, `assets/epub.css`, `assets/html.css`, `assets/pdf.yaml`, `assets/reference.docx`, `assets/scene-breaks.lua`, `README.md`, `SECURITY.md`, and `LICENSE`.
+The package contains the compiled modules, `assets/common.css`, `assets/epub.css`, `assets/fb2.css`, `assets/html.css`, `assets/pdf.typ`, `assets/pdf.yaml`, `assets/reference.docx`, `assets/scene-breaks.lua`, `README.md`, `SECURITY.md`, and `LICENSE`.
 The assets contain no author, title, identifier, or other book data.
 The package has one runtime dependency, `typograf`, pinned to an exact version, and no installation scripts.
 No manuscript, whitelist, or other user data is bundled into the package.

@@ -631,6 +631,142 @@ test.skipIf(!pandoc)('FB2 gets the cover, the metadata, and a visible scene brea
   expect(fb2).toContain('Дальше.');
 });
 
+const styledManuscript = [
+  '::: {.book-page}',
+  '# Book One',
+  '',
+  'Opening line.',
+  '',
+  'Second line.',
+  ':::',
+  '',
+  '# I {.story-title}',
+  '',
+  'First paragraph.',
+  '',
+  '::: {.story}',
+  '> Memory one.',
+  '>',
+  '> Memory two.',
+  '>',
+  '> Memory three.',
+  ':::',
+  '',
+  'After the memory.',
+  '',
+  '::: {.story}',
+  '> Single memory.',
+  ':::',
+  '',
+  '# ❦ {.interlude-title}',
+  '',
+  'Interlude.',
+  ''
+].join('\n');
+
+test.skipIf(!pandoc)('FB2 embeds the built-in common.css and fb2.css, then --css and --css-fb2, escaped for XML', (t) => {
+  const directory = workspace(t);
+  writeFileSync(join(directory, 'book.md'), manuscript);
+  writeFileSync(join(directory, 'metadata.yaml'), plainMetadata);
+  writeFileSync(join(directory, 'shared.css'), '/* SHARED a < b & c > d */\n');
+  writeFileSync(join(directory, 'fb2-only.css'), '/* FB2-ONLY */\n');
+  writeFileSync(join(directory, 'epub-only.css'), '/* EPUB-ONLY */\n');
+  const args = ['build', 'book.md', '--yes', '--formats', 'fb2', '--mode', 'production', '--typograf-profile', 'literary-markdown'];
+  const plain = run([...args, '--output', 'plain'], directory);
+  expect(plain.stderr).not.toContain('Ошибка');
+  expect(plain.status).toBe(0);
+  const builtin = readFileSync(join(directory, 'plain', 'Sample - 1_0_0.fb2'), 'utf8');
+  const styles = /<stylesheet type="text\/css">([^]*?)<\/stylesheet>/.exec(builtin)?.[1] ?? '';
+  // common.css comes first, then fb2.css with its own paragraph spacing.
+  expect(styles.indexOf('Shared styles for EPUB, HTML, and FB2')).toBeGreaterThanOrEqual(0);
+  expect(styles.indexOf('Styles for FB2 only')).toBeGreaterThan(styles.indexOf('Shared styles for EPUB, HTML, and FB2'));
+  expect(builtin.indexOf('<stylesheet')).toBeLessThan(builtin.indexOf('<description>'));
+
+  const custom = run([...args, '--output', 'custom', '--css', 'shared.css', '--css-fb2', 'fb2-only.css', '--css-epub', 'epub-only.css'], directory);
+  expect(custom.stderr).not.toContain('Ошибка');
+  expect(custom.status).toBe(0);
+  const fb2 = readFileSync(join(directory, 'custom', 'Sample - 1_0_0.fb2'), 'utf8');
+  expect(fb2.match(/<stylesheet /g)).toHaveLength(1);
+  const chain = /<stylesheet type="text\/css">([^]*?)<\/stylesheet>/.exec(fb2)?.[1] ?? '';
+  expect(chain).toContain('/* SHARED a &lt; b &amp; c &gt; d */');
+  expect(chain.indexOf('Styles for FB2 only')).toBeLessThan(chain.indexOf('SHARED'));
+  expect(chain.indexOf('SHARED')).toBeLessThan(chain.indexOf('FB2-ONLY'));
+  expect(chain).not.toContain('EPUB-ONLY');
+
+  // override keeps only the custom files of the chain.
+  const override = run([...args, '--output', 'override', '--css-fb2', 'fb2-only.css', '--css-mode', 'override'], directory);
+  expect(override.status).toBe(0);
+  const only = /<stylesheet type="text\/css">([^]*?)<\/stylesheet>/.exec(readFileSync(join(directory, 'override', 'Sample - 1_0_0.fb2'), 'utf8'))?.[1] ?? '';
+  expect(only.trim()).toBe('/* FB2-ONLY */');
+});
+
+test.skipIf(!pandoc)('DOCX gives flashback blocks and book pages their paragraph styles', (t) => {
+  const directory = workspace(t);
+  writeFileSync(join(directory, 'book.md'), styledManuscript);
+  writeFileSync(join(directory, 'metadata.yaml'), plainMetadata);
+  const built = run(['build', 'book.md', '--yes', '--formats', 'docx', '--mode', 'production', '--typograf-profile', 'literary-markdown'], directory);
+  expect(built.stderr).not.toContain('Ошибка');
+  expect(built.status).toBe(0);
+  const result = spawnSync('unzip', ['-p', join(directory, 'build', 'Sample - 1_0_0.docx'), 'word/document.xml'], { encoding: 'utf8' });
+  expect(result.status).toBe(0);
+  const paragraphs = [...result.stdout.matchAll(/<w:p>(?:(?!<\/w:p>)[^])*?<w:pStyle w:val="([^"]+)" \/>(?:(?!<\/w:p>)[^])*?<\/w:p>/g)].map((match) => {
+    const text = [...(match[0].matchAll(/<w:t(?: [^>]*)?>([^<]*)<\/w:t>/g) ?? [])].map((part) => part[1]).join('');
+    return `${match[1] ?? ''}: ${text}`;
+  });
+  expect(paragraphs).toEqual(
+    expect.arrayContaining([
+      'BookPageTitle: Book One',
+      'BookPageText: Opening line.',
+      'BookPageText: Second line.',
+      'StoryTitle: I',
+      'FirstParagraph: First paragraph.',
+      'FlashbackFirst: Memory one.',
+      'FlashbackMiddle: Memory two.',
+      'FlashbackLast: Memory three.',
+      'FirstParagraph: After the memory.',
+      'FlashbackSingle: Single memory.'
+    ])
+  );
+});
+
+test.skipIf(!pdfPandoc || process.platform === 'win32')('PDF markup uses the built-in layout for titles, flashbacks, and book pages', (t) => {
+  const directory = workspace(t);
+  const { bin } = fakeTypst(directory);
+  writeFileSync(join(directory, 'book.md'), styledManuscript);
+  writeFileSync(join(directory, 'metadata.yaml'), plainMetadata);
+  const built = run(['build', 'book.md', '--yes', '--formats', 'pdf', '--typograf-profile', 'literary-markdown'], directory, { PATH: `${bin}:${process.env.PATH ?? ''}` });
+  expect(built.stderr).not.toContain('Ошибка');
+  expect(built.status).toBe(0);
+  const markup = readFileSync(join(directory, 'build', 'Sample - beta - 1_0_0.pdf'), 'utf8');
+  // pdf.typ comes before the body, and the body starts with the block layout.
+  expect(markup.indexOf('#let rebook-story')).toBeGreaterThanOrEqual(0);
+  expect(markup.indexOf('#let rebook-story')).toBeLessThan(markup.indexOf('#show: doc => conf('));
+  expect(markup.indexOf('#show: rebook-body')).toBeGreaterThan(markup.indexOf('#show: doc => conf('));
+  // The beta notice stays on the title page. The text after it starts on a new page.
+  expect(markup.indexOf('Please do not distribute.')).toBeLessThan(markup.indexOf('#pagebreak(weak: true)'));
+  expect(markup).toContain('#rebook-book-page[');
+  expect(markup).toContain('#rebook-title(level: 1, interlude: false)[');
+  expect(markup).toContain('#rebook-title(level: 1, interlude: true)[');
+  expect(markup.match(/#rebook-story\[/g)).toHaveLength(2);
+  // The quote inside a flashback block is only markup for EPUB and HTML.
+  expect(markup).not.toContain('#quote(');
+  expect(markup.match(/#pagebreak\(weak: true\)/g)?.length).toBeGreaterThanOrEqual(4);
+});
+
+test.skipIf(!pdfPandoc || !typst || process.platform === 'win32')('typst compiles the built-in PDF layout', (t) => {
+  const directory = workspace(t);
+  writeFileSync(join(directory, 'book.md'), styledManuscript);
+  writeFileSync(join(directory, 'metadata.yaml'), plainMetadata);
+  const built = run(['build', 'book.md', '--yes', '--formats', 'pdf', '--typograf-profile', 'literary-markdown'], directory);
+  expect(built.stderr).not.toContain('Ошибка');
+  expect(built.status).toBe(0);
+  expect(
+    readFileSync(join(directory, 'build', 'Sample - beta - 1_0_0.pdf'))
+      .subarray(0, 5)
+      .toString('latin1')
+  ).toBe('%PDF-');
+});
+
 test.skipIf(!pdfPandoc || process.platform === 'win32')('PDF uses typst with the private directory as the root', (t) => {
   const directory = workspace(t);
   const { bin, log } = fakeTypst(directory);
@@ -821,20 +957,21 @@ test.skipIf(!pandoc)('css-epub and css-html cascade after the shared css for the
 
   const dry = run(['build', 'book.md', '--yes', '--dry-run', '--css', 'shared.css', '--css-epub', 'epub-only.css', '--formats', 'epub,html', '--typograf-profile', 'literary-markdown'], directory);
   expect(dry.status).toBe(0);
-  // EPUB links the built-in stylesheet, then the shared --css, then --css-epub; HTML has no --css-html.
+  // EPUB links the built-in stylesheets, then the shared --css, then --css-epub; HTML has no --css-html.
   const epub = cssArgsFor(dry.stderr, '--to=epub3');
-  expect(epub).toHaveLength(3);
-  expect(epub[0]).toMatch(/assets[\\/]epub\.css$/);
-  expect(epub[1]).toMatch(/shared\.css$/);
-  expect(epub[2]).toMatch(/epub-only\.css$/);
+  expect(epub).toHaveLength(4);
+  expect(epub[0]).toMatch(/assets[\\/]common\.css$/);
+  expect(epub[1]).toMatch(/assets[\\/]epub\.css$/);
+  expect(epub[2]).toMatch(/shared\.css$/);
+  expect(epub[3]).toMatch(/epub-only\.css$/);
   const html = cssArgsFor(dry.stderr, '--to=html5');
   expect(html).toHaveLength(3);
-  expect(html[0]).toMatch(/assets[\\/]epub\.css$/);
+  expect(html[0]).toMatch(/assets[\\/]common\.css$/);
   expect(html[1]).toMatch(/assets[\\/]html\.css$/);
   expect(html[2]).toMatch(/shared\.css$/);
 });
 
-test.skipIf(!pandoc)('the built-in HTML stylesheet is epub.css then html.css, and the built-in EPUB stylesheet is epub.css only', (t) => {
+test.skipIf(!pandoc)('the built-in stylesheets start with common.css, then the file of the format', (t) => {
   const directory = workspace(t);
   writeFileSync(join(directory, 'book.md'), manuscript);
   writeFileSync(join(directory, 'metadata.yaml'), plainMetadata);
@@ -842,11 +979,12 @@ test.skipIf(!pandoc)('the built-in HTML stylesheet is epub.css then html.css, an
   const dry = run(['build', 'book.md', '--yes', '--dry-run', '--formats', 'epub,html', '--typograf-profile', 'literary-markdown'], directory);
   expect(dry.status).toBe(0);
   const epub = cssArgsFor(dry.stderr, '--to=epub3');
-  expect(epub).toHaveLength(1);
-  expect(epub[0]).toMatch(/assets[\\/]epub\.css$/);
+  expect(epub).toHaveLength(2);
+  expect(epub[0]).toMatch(/assets[\\/]common\.css$/);
+  expect(epub[1]).toMatch(/assets[\\/]epub\.css$/);
   const html = cssArgsFor(dry.stderr, '--to=html5');
   expect(html).toHaveLength(2);
-  expect(html[0]).toMatch(/assets[\\/]epub\.css$/);
+  expect(html[0]).toMatch(/assets[\\/]common\.css$/);
   expect(html[1]).toMatch(/assets[\\/]html\.css$/);
 
   const built = run(['build', 'book.md', '--yes', '--formats', 'epub,html', '--output', 'out', '--typograf-profile', 'literary-markdown', '--mode', 'production'], directory);

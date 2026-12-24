@@ -10,6 +10,7 @@ import {
   checkOutputDirectory,
   checkTargets,
   createOutputDirectory,
+  embedFb2Stylesheet,
   type FileKind,
   limits,
   type Mode,
@@ -97,6 +98,7 @@ export type BuildOptions = {
   css: string | undefined;
   cssEpub: string | undefined;
   cssHtml: string | undefined;
+  cssFb2: string | undefined;
   cssMode: string | undefined;
   formats: string | undefined;
   mode: string | undefined;
@@ -284,6 +286,7 @@ type Resolved = {
   cover: string | undefined;
   cssEpub: string[];
   cssHtml: string[];
+  cssFb2: string[];
   referenceDoc: string;
   targets: Target[];
   mode: Mode;
@@ -351,6 +354,7 @@ function mergeBuildConfig(options: BuildOptions, config: RebookConfig): BuildOpt
     css: options.css ?? config.css,
     cssEpub: options.cssEpub ?? config.cssEpub,
     cssHtml: options.cssHtml ?? config.cssHtml,
+    cssFb2: options.cssFb2 ?? config.cssFb2,
     cssMode: options.cssMode ?? config.cssMode,
     referenceDoc: options.referenceDoc ?? config.referenceDoc,
     formats: options.formats ?? config.formats,
@@ -456,35 +460,37 @@ async function resolveFiles(options: BuildOptions, ask: Asker | undefined, say: 
   const assets = assetDirectory();
   const epubUsed = targets.some((item) => item.kind === 'epub');
   const htmlUsed = targets.some((item) => item.kind === 'html');
+  const fb2Used = targets.some((item) => item.kind === 'fb2');
   const usesDocx = targets.some((item) => item.kind === 'docx');
   let cssValue = merged.css;
   const cssEpubValue = merged.cssEpub;
   const cssHtmlValue = merged.cssHtml;
+  const cssFb2Value = merged.cssFb2;
   let referenceValue = merged.referenceDoc;
-  // --css-epub and --css-html are CLI/config-only overrides for one format; the shared question below
+  // --css-epub, --css-html, and --css-fb2 are CLI/config-only overrides for one format; the shared question below
   // only fills the remaining gap, for example when --css-epub already covers EPUB but HTML has nothing yet.
-  const askCss = (epubUsed && cssEpubValue === undefined && cssValue === undefined) || (htmlUsed && cssHtmlValue === undefined && cssValue === undefined);
+  const askCss = cssValue === undefined && ((epubUsed && cssEpubValue === undefined) || (htmlUsed && cssHtmlValue === undefined) || (fb2Used && cssFb2Value === undefined));
   const askReference = referenceValue === undefined && usesDocx;
   if (ask && (askCss || askReference) && (await ask.select('Оформление', ['Встроенное', 'Свои файлы'], 0)) === 1) {
-    if (askCss) cssValue = await askValid(ask, 'Файл CSS для EPUB и HTML (пусто — встроенный)', '', fileCheck('css', true), say);
+    if (askCss) cssValue = await askValid(ask, 'Файл CSS для EPUB, HTML и FB2 (пусто — встроенный)', '', fileCheck('css', true), say);
     if (askReference) referenceValue = await askValid(ask, 'Шаблон reference.docx (пусто — встроенный)', '', fileCheck('referenceDoc', true), say);
   }
-  // Each format gets a cascade of stylesheets, in link order: the built-in stylesheet, the shared --css,
-  // then the format's own --css-epub or --css-html. A later file wins a cascade tie, so a format file
+  // Each format gets a cascade of stylesheets, in link order: the built-in stylesheets, the shared --css,
+  // then the format's own --css-epub, --css-html, or --css-fb2. A later file wins a cascade tie, so a format file
   // only needs the rules that differ from the shared file, and the shared file only needs the rules that
   // differ from the built-in one. override drops the built-in file and keeps the rest of the chain.
   // The DOCX template has no such flag: --reference-doc already keeps the unset styles of the built-in template.
-  // --css-epub never reaches HTML and --css-html never reaches EPUB.
-  const hasCustomCss = Boolean(cssValue) || Boolean(cssEpubValue) || Boolean(cssHtmlValue);
+  // A format file never reaches another format.
+  const hasCustomCss = Boolean(cssValue) || Boolean(cssEpubValue) || Boolean(cssHtmlValue) || Boolean(cssFb2Value);
   let cssModeValue = merged.cssMode;
   if (hasCustomCss && cssModeValue === undefined && ask) {
     cssModeValue = (await ask.select('Свой CSS', ['Дополняет встроенный', 'Заменяет встроенный'], 0)) === 0 ? 'extend' : 'override';
   }
   const cssMode = parseCssMode(cssModeValue ?? 'extend');
-  if (!hasCustomCss && merged.cssMode !== undefined) say('--css-mode действует только вместе со своим CSS (--css, --css-epub или --css-html). Используется встроенный CSS.', 'warning');
-  // The built-in HTML stylesheet is epub.css followed by html.css, which adds only the page layout of a web page.
-  const builtinEpubCss = [checkFile(join(assets, 'epub.css'), 'css')];
-  const builtinHtmlCss = [...builtinEpubCss, checkFile(join(assets, 'html.css'), 'css')];
+  if (!hasCustomCss && merged.cssMode !== undefined) say('--css-mode действует только вместе со своим CSS (--css, --css-epub, --css-html или --css-fb2). Используется встроенный CSS.', 'warning');
+  // The built-in chain of each format is common.css, then the file of the format, which has only the rules
+  // that differ for that format.
+  const builtinCss = (name: string): string[] => [checkFile(join(assets, 'common.css'), 'css'), checkFile(join(assets, name), 'css')];
   const sharedCss = cssValue ? checkFile(resolve(cwd, cssValue), 'css') : undefined;
   const cssChain = (builtin: string[], formatValue: string | undefined): string[] => {
     const formatCss = formatValue ? checkFile(resolve(cwd, formatValue), 'css') : undefined;
@@ -493,8 +499,9 @@ async function resolveFiles(options: BuildOptions, ask: Asker | undefined, say: 
     const chain = custom.length === 0 || cssMode === 'extend' ? [...builtin, ...custom] : custom;
     return chain.filter((path, index) => chain.indexOf(path) === index);
   };
-  const cssEpub = cssChain(builtinEpubCss, cssEpubValue);
-  const cssHtml = cssChain(builtinHtmlCss, cssHtmlValue);
+  const cssEpub = cssChain(builtinCss('epub.css'), cssEpubValue);
+  const cssHtml = cssChain(builtinCss('html.css'), cssHtmlValue);
+  const cssFb2 = cssChain(builtinCss('fb2.css'), cssFb2Value);
   // builtinReferenceDoc selects the built-in template on purpose, so the interactive build does not ask about it.
   // A template file cannot have this name, because a template must have the .docx extension.
   const customReference = referenceValue && referenceValue !== builtinReferenceDoc ? resolve(cwd, referenceValue) : undefined;
@@ -512,6 +519,7 @@ async function resolveFiles(options: BuildOptions, ask: Asker | undefined, say: 
     cover,
     cssEpub,
     cssHtml,
+    cssFb2,
     referenceDoc,
     targets,
     mode,
@@ -624,9 +632,16 @@ export async function runBuild(options: BuildOptions, ask: Asker | undefined, sa
     // A written file must never replace an input of the same build, and two written files must not share a path.
     // The check compares real paths and, for existing files, the device and inode, so another spelling of a
     // path, a link in a directory name, or a hard link cannot hide a collision.
-    const protectedInputs = [files.input, files.metadata, ...files.cssEpub, ...files.cssHtml, files.referenceDoc, files.cover, files.typografGenerated ? undefined : files.typografPath].filter(
-      (path): path is string => path !== undefined
-    );
+    const protectedInputs = [
+      files.input,
+      files.metadata,
+      ...files.cssEpub,
+      ...files.cssHtml,
+      ...files.cssFb2,
+      files.referenceDoc,
+      files.cover,
+      files.typografGenerated ? undefined : files.typografPath
+    ].filter((path): path is string => path !== undefined);
     const writtenPaths = [...plan.map((item) => item.output), formattedPath, ...(files.typografGenerated ? [files.typografPath] : [])];
     checkCollisions(protectedInputs, writtenPaths);
     const existing = plan.filter((item) => targetState(item.output) === 'file');
@@ -685,6 +700,7 @@ export async function runBuild(options: BuildOptions, ask: Asker | undefined, sa
       cssHtml: files.cssHtml,
       referenceDoc: files.referenceDoc,
       pdfDefaults: join(assetDirectory(), 'pdf.yaml'),
+      pdfStyles: join(assetDirectory(), 'pdf.typ'),
       cover: files.cover,
       mode: files.mode,
       resourcePath: dirname(files.input),
@@ -731,6 +747,7 @@ export async function runBuild(options: BuildOptions, ask: Asker | undefined, sa
       if (interrupted || result.signal) throw new Error('Сборка прервана. Файлы результата не изменены.');
       if (result.stderr.trim()) say(lastLines(result.stderr, 20), 'muted');
       if (result.status !== 0) throw new Error(`Pandoc завершился с кодом ${String(result.status)} для ${item.target.label}. Файлы результата не изменены.`);
+      if (item.target.kind === 'fb2') embedFb2Stylesheet(item.temporary, files.cssFb2);
       if (!pdf) continue;
       if (!files.typst) throw new Error(`Для PDF нужен typst. Установите его: ${typstInstall}`);
       let compiled;

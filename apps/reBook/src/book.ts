@@ -173,6 +173,8 @@ export type PandocContext = {
   referenceDoc: string;
   /** Page settings for PDF. The book metadata comes later on the command line, so its values win. */
   pdfDefaults: string;
+  /** Typst functions for the PDF layout. Pandoc puts them before the body, and the Lua filter calls them. */
+  pdfStyles: string;
   cover: string | undefined;
   mode: Mode;
   resourcePath: string;
@@ -202,7 +204,7 @@ export function pandocArguments(target: Target, context: PandocContext, output: 
   } else if (target.kind === 'pdf') {
     // The output is Typst markup for typst. Pandoc runs in the PDF directory, so the copies of images go to
     // media/ in it, and the image paths in the markup are relative to that directory.
-    args.push('--to=typst', '--standalone', '--extract-media=media');
+    args.push('--to=typst', '--standalone', '--extract-media=media', `--include-in-header=${context.pdfStyles}`);
   } else {
     args.push(`--to=${target.writer}`);
   }
@@ -217,6 +219,30 @@ export function pandocArguments(target: Target, context: PandocContext, output: 
  */
 export function typstArguments(root: string, packages: string, input: string, output: string): string[] {
   return ['compile', `--root=${root}`, `--package-path=${join(packages, 'local')}`, `--package-cache-path=${join(packages, 'cache')}`, '--', input, output];
+}
+
+/**
+ * Embed the CSS chain into an FB2 file that Pandoc wrote. The Pandoc FB2 writer has no option for CSS.
+ * FB2 keeps styles in stylesheet elements at the start of FictionBook. One element holds the files in
+ * link order, so a later file wins a cascade tie as in EPUB and HTML. The text is escaped for XML.
+ */
+export function embedFb2Stylesheet(path: string, cssFiles: readonly string[]): void {
+  if (cssFiles.length === 0) return;
+  const css = cssFiles
+    .map((file) => {
+      const text = readFileSync(file, 'utf8');
+      if (Buffer.byteLength(text) > limits.css) throw new Error(`Файл CSS больше ${String(Math.round(limits.css / 1024 / 1024))} МБ: ${file}`);
+      return text;
+    })
+    .join('\n')
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;');
+  const xml = readFileSync(path, 'utf8');
+  const root = /<FictionBook(?:\s[^>]*)?>/.exec(xml);
+  if (!root) throw new Error('В FB2 от Pandoc нет корневого элемента FictionBook.');
+  const end = root.index + root[0].length;
+  writeFileSync(path, `${xml.slice(0, end)}<stylesheet type="text/css">${css}</stylesheet>${xml.slice(end)}`, 'utf8');
 }
 
 /** Text of the beta notice at the start of the book. The language follows the book. */

@@ -81,28 +81,29 @@ The program never replaces an existing file.
 
 `tx-rebook build` asks only for the values that the options do not give.
 
-| Option                    | Purpose                                                                                                                                                 |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `FILE`                    | The Markdown manuscript. If the directory has one `.md` file, it is the default. A generated `*.formatted.md` file never counts as this default.        |
-| `--metadata PATH`         | The metadata file. The default is `metadata.yaml` in the current directory.                                                                             |
-| `--output DIRECTORY`      | The output directory. The default is `build`.                                                                                                           |
-| `--cover PATH`            | The EPUB and FB2 cover: JPEG, PNG, GIF, or WebP. Without it, EPUB and FB2 have no cover.                                                                |
-| `--css PATH`              | A shared CSS file for EPUB and HTML, linked after the default stylesheet.                                                                               |
-| `--css-epub PATH`         | A CSS file for EPUB only, linked after `--css`.                                                                                                         |
-| `--css-html PATH`         | A CSS file for HTML only, linked after `--css`.                                                                                                         |
-| `--css-mode MODE`         | `extend` (default, keeps the default stylesheet under `--css`/`--css-epub`/`--css-html`) or `override` (drops it). No effect without a custom CSS path. |
-| `--reference-doc PATH`    | A DOCX style template in place of the default `reference.docx`. `builtin` selects the default template without a question.                              |
-| `--formats LIST`          | Formats with commas: `epub`, `docx` (or `word`), `html`, `fb2`, `pdf`. The default is all five, or all but `pdf` without typst.                         |
-| `--mode MODE`             | `beta` (default) or `production`.                                                                                                                       |
-| `--book-version X`        | The book version in SemVer form.                                                                                                                        |
-| `--bump [STEP]`           | Increments the book version without a question: `major`, `minor`, or `patch`. `--bump` alone is `patch`. Not together with `--book-version`.            |
-| `--book-date DATE`        | The book date in `YYYY-MM-DD` form, or `auto` for the current local date.                                                                               |
-| `--typograf-rules PATH`   | A Typograf Core whitelist file in place of the one next to the manuscript.                                                                              |
-| `--typograf-profile NAME` | `default` or `literary-markdown`. Used only to build a whitelist that does not exist yet.                                                               |
-| `--overwrite`             | Replaces result files that exist.                                                                                                                       |
-| `--dry-run`               | Shows the plan and the Pandoc commands in shell quoting. No file is written.                                                                            |
-| `-y`, `--yes`             | Runs without questions. `FILE` is necessary.                                                                                                            |
-| `--`                      | Ends the options. Use it for a file name that starts with `-`.                                                                                          |
+| Option                    | Purpose                                                                                                                                          |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `FILE`                    | The Markdown manuscript. If the directory has one `.md` file, it is the default. A generated `*.formatted.md` file never counts as this default. |
+| `--metadata PATH`         | The metadata file. The default is `metadata.yaml` in the current directory.                                                                      |
+| `--output DIRECTORY`      | The output directory. The default is `build`.                                                                                                    |
+| `--cover PATH`            | The EPUB and FB2 cover: JPEG, PNG, GIF, or WebP. Without it, EPUB and FB2 have no cover.                                                         |
+| `--css PATH`              | A shared CSS file for EPUB, HTML, and FB2, linked after the default stylesheets.                                                                 |
+| `--css-epub PATH`         | A CSS file for EPUB only, linked after `--css`.                                                                                                  |
+| `--css-html PATH`         | A CSS file for HTML only, linked after `--css`.                                                                                                  |
+| `--css-fb2 PATH`          | A CSS file for FB2 only, embedded after `--css`.                                                                                                 |
+| `--css-mode MODE`         | `extend` (default, keeps the default stylesheets under the custom CSS files) or `override` (drops them). No effect without a custom CSS path.    |
+| `--reference-doc PATH`    | A DOCX style template in place of the default `reference.docx`. `builtin` selects the default template without a question.                       |
+| `--formats LIST`          | Formats with commas: `epub`, `docx` (or `word`), `html`, `fb2`, `pdf`. The default is all five, or all but `pdf` without typst.                  |
+| `--mode MODE`             | `beta` (default) or `production`.                                                                                                                |
+| `--book-version X`        | The book version in SemVer form.                                                                                                                 |
+| `--bump [STEP]`           | Increments the book version without a question: `major`, `minor`, or `patch`. `--bump` alone is `patch`. Not together with `--book-version`.     |
+| `--book-date DATE`        | The book date in `YYYY-MM-DD` form, or `auto` for the current local date.                                                                        |
+| `--typograf-rules PATH`   | A Typograf Core whitelist file in place of the one next to the manuscript.                                                                       |
+| `--typograf-profile NAME` | `default` or `literary-markdown`. Used only to build a whitelist that does not exist yet.                                                        |
+| `--overwrite`             | Replaces result files that exist.                                                                                                                |
+| `--dry-run`               | Shows the plan and the Pandoc commands in shell quoting. No file is written.                                                                     |
+| `-y`, `--yes`             | Runs without questions. `FILE` is necessary.                                                                                                     |
+| `--`                      | Ends the options. Use it for a file name that starts with `-`.                                                                                   |
 
 Options accept `--name value` and `--name=value`.
 A repeated, unknown, or empty option stops the program before it reads a file.
@@ -123,6 +124,7 @@ The name `typst` selects the Pandoc Typst writer and gives a `.typst` markup fil
 #   css: ""
 #   css-epub: ""
 #   css-html: ""
+#   css-fb2: ""
 #   css-mode: ""
 #   reference-doc: ""
 #   formats: ""
@@ -145,7 +147,7 @@ A build asks only for the values that neither the command line nor `rebook` give
 A value from `rebook` counts as a deliberate choice, the same as its matching `--option`: for example,
 `rebook.formats` that lists `pdf` fails the build when PDF cannot be made, instead of leaving it out with a warning.
 An unknown field name, a repeated `rebook` section, or a value with nested YAML stops the build with an error.
-An interactive build asks the style question (`Оформление`) when EPUB or HTML has no CSS setting, or when DOCX
+An interactive build asks the style question (`Оформление`) when EPUB, HTML, or FB2 has no CSS setting, or when DOCX
 has no `reference-doc`. To keep the built-in DOCX template without this question, use `reference-doc: 'builtin'`
 (or `--reference-doc builtin`). A template file must have the `.docx` extension, so this value never names a file.
 `--overwrite` and the overwrite confirmation are not part of `rebook`: they are per-run choices, not durable settings.
@@ -159,9 +161,15 @@ shows a warning. `--formats pdf` without them stops the build.
 
 FB2 gets the cover from `--cover`. FB2 readers usually show only JPEG and PNG covers; for GIF and WebP the program shows a warning.
 A horizontal rule (`***` without escapes) becomes a `* * *` paragraph in FB2, because FB2 shows a rule as an empty line.
+The Pandoc FB2 writer has no CSS option. After Pandoc, the build embeds the FB2 CSS chain into one `stylesheet` element
+at the start of the book. The support of CSS in FB2 readers is different from reader to reader.
 
 PDF has two steps. Pandoc writes Typst markup into a private directory and copies the images there.
 Then typst makes the PDF from that markup. The default page is A5 with 2 cm margins and an 11 pt font.
+The page layout comes from `assets/pdf.typ`: paragraphs without a first-line indent and with a gap between them,
+centered story, interlude, and book page titles, flashback blocks with a line on the left, and centered book pages.
+The text after the title page starts on a new page. Story and interlude titles of level 1 and book pages also start
+on a new page. The beta notice stays on the title page.
 The page settings come from `assets/pdf.yaml`. To change them, add the same fields to `metadata.yaml`:
 
 ```yaml
@@ -174,7 +182,7 @@ mainfont: 'PT Serif'
 ```
 
 The fonts built into typst contain Cyrillic letters. `mainfont` selects an installed system font.
-FB2 and PDF have no other style options: `--css` and `--reference-doc` do not apply to them.
+PDF has no other style options: `--css` and `--reference-doc` do not apply to it.
 Raw Typst code in the manuscript or in the metadata (`{=typst}`) is removed from the PDF, because it can import typst packages.
 typst needs version 0.11 or later for the `--package-path` and `--package-cache-path` options.
 
@@ -269,42 +277,58 @@ The manuscript does not change. The program writes the changed text into a tempo
 
 ### Default styles
 
-The package contains `assets/epub.css`, `assets/html.css`, `assets/pdf.yaml`, `assets/reference.docx`, and `assets/scene-breaks.lua`.
-These files contain no book data.
+The package contains these files. They contain no book data.
 
-Use `--css PATH` (or `rebook.css` in `metadata.yaml`) for a custom EPUB and HTML stylesheet,
+| File                      | Use                                                                              |
+| ------------------------- | -------------------------------------------------------------------------------- |
+| `assets/common.css`       | Shared styles for EPUB, HTML, and FB2, including the block layout of paragraphs. |
+| `assets/epub.css`         | Styles for EPUB only.                                                            |
+| `assets/html.css`         | Styles for HTML only: the text width and the page margins.                       |
+| `assets/fb2.css`          | Styles for FB2 only, with simple selectors for readers with limited CSS support. |
+| `assets/reference.docx`   | The DOCX template with the paragraph styles of the semantic blocks.              |
+| `assets/pdf.typ`          | The PDF layout: paragraphs, titles, flashback blocks, and book pages.            |
+| `assets/pdf.yaml`         | The PDF page settings.                                                           |
+| `assets/scene-breaks.lua` | The Lua filter for the semantic blocks of the manuscript.                        |
+
+Use `--css PATH` (or `rebook.css` in `metadata.yaml`) for a custom EPUB, HTML, and FB2 stylesheet,
 and `--reference-doc PATH` (or `rebook.reference-doc`) for a custom DOCX template, in place of these defaults.
-Use `--css-epub PATH` or `--css-html PATH` (or `rebook.css-epub`/`rebook.css-html`) for rules of one format only.
+Use `--css-epub PATH`, `--css-html PATH`, or `--css-fb2 PATH` (or `rebook.css-epub`, `rebook.css-html`, `rebook.css-fb2`)
+for rules of one format only.
 
-Each format gets a cascade of stylesheets. Pandoc links them in this order, and a later file wins a cascade tie:
+Each format gets a cascade of stylesheets in this order, and a later file wins a cascade tie:
 
-1. the built-in stylesheet: `assets/epub.css` for EPUB, and `assets/epub.css` then `assets/html.css` for HTML;
-2. `--css`, the shared stylesheet;
-3. `--css-epub` for EPUB, or `--css-html` for HTML.
+1. `assets/common.css`, the built-in shared stylesheet;
+2. the built-in stylesheet of the format: `assets/epub.css`, `assets/html.css`, or `assets/fb2.css`;
+3. `--css`, the shared stylesheet;
+4. `--css-epub` for EPUB, `--css-html` for HTML, or `--css-fb2` for FB2.
 
-Every custom file is optional. Keep the rules for both formats in `--css`, and put only the differences into
-the format files. `--css-epub` never reaches HTML, and `--css-html` never reaches EPUB.
+Every custom file is optional. Keep the rules for all formats in `--css`, and put only the differences into
+the format files. A format file never reaches another format.
 A file that appears twice in one chain is linked once, at its first position.
-`assets/html.css` contains only the page layout of the HTML file: the text width and the page margins.
+FB2 readers do not know the classes of EPUB and HTML, so `assets/fb2.css` uses the FB2 elements, such as `p` and `cite`.
 
 ```yaml
 rebook:
   css: 'styles/common.css'
   css-epub: 'styles/epub.css'
   css-html: 'styles/html.css'
+  css-fb2: 'styles/fb2.css'
 ```
 
-By default (`--css-mode extend`) the chain starts with the built-in stylesheet.
-Use `--css-mode override` (or `rebook.css-mode: override`) to drop the built-in stylesheet and keep only the custom files.
-For HTML, `override` drops both `assets/epub.css` and `assets/html.css`.
-`--css-mode` has no effect without at least one custom CSS file; FB2 and PDF are never affected, because they do not use CSS.
+By default (`--css-mode extend`) the chain starts with the built-in stylesheets.
+Use `--css-mode override` (or `rebook.css-mode: override`) to drop the built-in stylesheets and keep only the custom files.
+`override` drops both built-in files of the format, for example `assets/common.css` and `assets/html.css` for HTML.
+`--css-mode` has no effect without at least one custom CSS file. PDF is never affected, because it does not use CSS.
 
 Pandoc does not copy files that a stylesheet loads with `@import` into an EPUB. Use the chain instead of `@import`.
 
 Since version 2.0.0, `--css-epub` and `--css-html` add to `--css`. In earlier versions they replaced it.
+Since version 2.5.0, `--css` also applies to FB2, and the built-in chain starts with `assets/common.css`.
+In earlier versions the HTML chain was `assets/epub.css`, then `assets/html.css`.
 
 `reference.docx` must contain these paragraph styles for the semantic blocks:
-`Scene Break`, `First Paragraph`, `Book Page`, `Book Page Title`, `Book Page Subheading`, `Story Title`, `Interlude Title`.
+`Scene Break`, `First Paragraph`, `Book Page`, `Book Page Text`, `Book Page Title`, `Book Page Subheading`, `Story Title`, `Interlude Title`,
+`Flashback Single`, `Flashback First`, `Flashback Middle`, `Flashback Last`.
 
 The HTML file contains the CSS, the images, and the other resources. It does not need other files.
 
@@ -318,8 +342,13 @@ The Lua filter supports these Markdown blocks:
 | `# Name {.story-title}`          | A story title. It starts a new page.                                        |
 | `# ❦ {.interlude-title}`         | An interlude title. The EPUB table of contents adds a hidden `Interlude N`. |
 | `::: {.book-page}` … `:::`       | A separate book page, such as the title page of a part.                     |
+| `::: {.story}` … `:::`           | A flashback block, usually with a quote inside. It gets a line on the left. |
 
 The paragraph after a scene break or a title has no first-line indent.
+In DOCX and PDF, a quote inside a flashback block becomes plain paragraphs of the block.
+In DOCX, these paragraphs get the `Flashback Single`, `Flashback First`, `Flashback Middle`, and `Flashback Last` styles.
+The first paragraph of a book page gets `Book Page`, and a later paragraph gets `Book Page Text`.
+The paragraph after a flashback block gets `First Paragraph`.
 A scene break next to a level 1 heading or a book page is removed.
 
 ```markdown
@@ -390,7 +419,7 @@ The program never replaces a result file without `--overwrite`.
 | `src/typograf.ts` | Typograf Core profiles, the whitelist, and the formatted manuscript. |
 | `src/tools.ts`    | Pandoc, typst, and EPUBCheck search and start.                       |
 | `src/prompts.ts`  | Terminal questions.                                                  |
-| `assets/`         | The default CSS, DOCX template, PDF page settings, and Lua filter.   |
+| `assets/`         | The default CSS, DOCX template, PDF layout, and Lua filter.          |
 
 ## Checks
 
