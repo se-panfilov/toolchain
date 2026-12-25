@@ -527,6 +527,8 @@ export async function runIdentify(options: IdentifyOptions, prompts: Asker | und
       `Экземпляр ${first.record.copyId} совпадает во всех своих КТ, но в тексте есть вариации других экземпляров в КТ, которых у него нет. Текст может быть собран из разных экземпляров или версий.`,
       'warning'
     );
+  if (analysis.verdict === 'contradictory' && analysis.candidates.some((result) => (result.ambiguous ?? 0) > 0))
+    say('У некоторых кандидатов вариации найдены в тексте, но в нескольких подходящих местах. Такие КТ не засчитаны как совпадения, но учтены как признаки другого экземпляра.', 'warning');
   say('');
   const shown = analysis.verdict === 'unique' ? analysis.candidates.filter((result) => result.matched === result.total && result.conflicts === 0) : analysis.candidates.slice(0, 5);
   shown.forEach((result, index) => {

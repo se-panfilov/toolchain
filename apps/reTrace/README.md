@@ -296,21 +296,21 @@ Thus an accidental occurrence of the same phrase in another place is not a match
 
 ### Results
 
-| State of a control point                    | Meaning                                                                                        |
-| ------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| совпадение                                  | The variation of the copy is in its context.                                                   |
-| текст найден вне своего контекста           | The variation text is in the file, but in another place. It is not counted as a match.         |
-| текст найден в нескольких подходящих местах | The variation is in its context at more than one possible place. It is not counted as a match. |
-| другой вариант                              | The original text or a variation of another copy is in the context. This is a conflict.        |
-| не найдено                                  | No known text of this control point is in its context.                                         |
+| State of a control point                    | Meaning                                                                                                                                                                  |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| совпадение                                  | The variation of the copy is in its context.                                                                                                                             |
+| текст найден вне своего контекста           | The variation text is in the file, but in another place. It is not counted as a match.                                                                                   |
+| текст найден в нескольких подходящих местах | The variation is in its context at more than one possible place. It is not counted as a match, but it is evidence of that copy against a full candidate of another copy. |
+| другой вариант                              | The original text or a variation of another copy is in the context. This is a conflict.                                                                                  |
+| не найдено                                  | No known text of this control point is in its context.                                                                                                                   |
 
-| Result                                           | Condition                                                                                                                                                                                                     |
-| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Найдено уникальное соответствие                  | One copy matches at all its control points with no conflict, and no other copy has a matched variation at a control point that this copy does not have.                                                       |
-| Найдено частичное соответствие одному экземпляру | One copy has the most matches and no conflict, but not all control points match.                                                                                                                              |
-| Текст соответствует нескольким экземплярам       | Two or more copies have equal evidence.                                                                                                                                                                       |
-| Найдены противоречивые совпадения                | The best copy has a conflict, or another copy has a matched variation at a control point that the full candidate does not have: signs of different copies or versions, or edited text. Both copies are shown. |
-| Совпадений не найдено                            | No copy matches at any control point.                                                                                                                                                                         |
+| Result                                           | Condition                                                                                                                                                                                                                  |
+| ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Найдено уникальное соответствие                  | One copy matches at all its control points with no conflict, and no other copy has a matched variation at a control point that this copy does not have.                                                                    |
+| Найдено частичное соответствие одному экземпляру | One copy has the most matches and no conflict, but not all control points match.                                                                                                                                           |
+| Текст соответствует нескольким экземплярам       | Two or more copies have equal evidence.                                                                                                                                                                                    |
+| Найдены противоречивые совпадения                | The best copy has a conflict, or another copy has a matched or ambiguous variation at a control point that the full candidate does not have: signs of different copies or versions, or edited text. Both copies are shown. |
+| Совпадений не найдено                            | No copy matches at any control point.                                                                                                                                                                                      |
 
 Only the first result is an identification. A partial match, also with one candidate, is not a confirmed identification.
 A matched variation that is equal to the original text of its control point is not evidence against a full candidate: the original text is common to many copies.
