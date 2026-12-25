@@ -21,7 +21,8 @@ import {
   fingerprintOf,
   parseRegistry,
   type Registry,
-  serializeRegistry
+  serializeRegistry,
+  withRecordHash
 } from '@reTrace/registry';
 
 export const defaultConfig = 'retrace.yml';
@@ -249,7 +250,8 @@ export async function runGenerate(options: GenerateOptions, prompts: Asker | und
         after: headChars(rendered.text.slice(place.end), contextLength)
       };
     });
-    const record: CopyRecord = {
+    // The record hash covers every field except `status`, so the change to `issued` keeps it.
+    const record: CopyRecord = withRecordHash({
       copyId,
       recipient,
       createdAt: new Date().toISOString(),
@@ -260,7 +262,7 @@ export async function runGenerate(options: GenerateOptions, prompts: Asker | und
       output: basename(output),
       status: 'pending',
       fingerprint
-    };
+    });
     // A last check of the invariant: the new fingerprint conflicts with no registered fingerprint.
     const candidate = fingerprintOf(record);
     const clash = registry.copies.find((copy) => conflicts(candidate, fingerprintOf(copy)));
@@ -288,11 +290,16 @@ export async function runGenerate(options: GenerateOptions, prompts: Asker | und
         { cause: error }
       );
     }
+    let complete = true;
     try {
       const issued: Registry = { ...pending, copies: pending.copies.map((copy) => (copy.copyId === copyId ? { ...copy, status: 'issued' } : copy)) };
       replaceAtomic(registryPath, serializeRegistry(issued), sha256(pendingText), 'Реестр');
     } catch (error) {
-      say(`Экземпляр создан, но статус записи ${copyId} в реестре остался pending: ${error instanceof Error ? error.message : String(error)}`, 'warning');
+      complete = false;
+      say(
+        `Экземпляр создан, но статус записи ${copyId} в реестре остался pending: ${error instanceof Error ? error.message : String(error)}. Строки с SHA-256 не выводятся: сначала проверьте экземпляр (README, «Восстановление»).`,
+        'warning'
+      );
     }
     say('Экземпляр создан.', 'success');
     say(`Экземпляр: ${copyId}`);
@@ -302,6 +309,12 @@ export async function runGenerate(options: GenerateOptions, prompts: Asker | und
       say(`КТ${id}: ${optionLabel(work.space, level, combination[level] ?? -1)}`, 'muted');
     });
     say(`Осталось сочетаний: ${capacity.remaining - 1n}`, 'muted');
+    // The block for the letter to the recipient: only after the copy and the issued record are written.
+    // It goes with the other messages, so stdout of --yes keeps only the path. No colors in the block.
+    if (complete && record.recordHash) {
+      say('');
+      for (const line of hashBlock(record.copyId, record.recordHash, record.outputHash)) say(line);
+    }
     emit(output);
     return output;
   } finally {
@@ -314,6 +327,11 @@ export async function runGenerate(options: GenerateOptions, prompts: Asker | und
     process.removeListener('SIGTERM', onSignal);
     if (interrupted) say(`Получен сигнал ${interrupted}. Операция под блокировкой реестра была завершена до остановки.`, 'warning');
   }
+}
+
+/** The three lines for a letter to the recipient. Values are full and on one line. */
+export function hashBlock(copyId: string, recordHash: string, outputHash: string): string[] {
+  return [`Copy ID: ${copyId}`, `Registry entry SHA-256: ${recordHash}`, `Markdown SHA-256: ${outputHash}`];
 }
 
 function exhausted(capacity: Capacity): Error {
@@ -475,6 +493,9 @@ export async function runStatus(options: StatusOptions, prompts: Asker | undefin
   if (registry) {
     const pending = registry.copies.filter((copy) => copy.status === 'pending');
     say(`Записей в реестре: ${registry.copies.length}${pending.length ? ` (pending: ${pending.length})` : ''}`);
+    // The hashes of the other records were checked when the registry was read.
+    const unhashed = registry.copies.filter((copy) => copy.recordHash === undefined);
+    if (unhashed.length) say(`Записей без хеша (созданы до версии 0.2.0): ${unhashed.length}. Хеш им не добавляется.`, 'muted');
     if (pending.length)
       warnings.push(`Записи со статусом pending: ${pending.map((copy) => copy.copyId).join(', ')}. Их отпечатки заняты. Проверьте, созданы ли файлы этих экземпляров (см. README, «Восстановление»).`);
     const fingerprints = registry.copies.map(fingerprintOf);

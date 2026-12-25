@@ -151,6 +151,19 @@ npx tx-retrace generate manuscript.md \
 
 A second run for the same recipient makes a new copy with a new fingerprint.
 
+After the copy and its `issued` record are written, `generate` shows three lines for a letter to the recipient:
+
+```text
+Copy ID: 8fa73d21
+Registry entry SHA-256: <64 lowercase hexadecimal digits>
+Markdown SHA-256: <64 lowercase hexadecimal digits>
+```
+
+- `Registry entry SHA-256` is the `recordHash` of the record. See [Record hash](#record-hash).
+- `Markdown SHA-256` is the `outputHash`: SHA-256 of the bytes of the Markdown copy. It is not the hash of EPUB, PDF, or DOCX files that a later step makes from the copy.
+- The lines go with the other messages: to the terminal, or to stderr with `--yes`. stdout of `--yes` keeps only the path. The lines have no colors.
+- An error, a cancellation, `--dry-run`, or a record that stays `pending` shows no lines.
+
 ### identify
 
 ```sh
@@ -276,20 +289,58 @@ One registry is for one work. Do not use one registry for two works.
 
 Each record has these fields:
 
-| Field         | Content                                                                                                        |
-| ------------- | -------------------------------------------------------------------------------------------------------------- |
-| `copyId`      | 8 hexadecimal digits. Unique in the registry.                                                                  |
-| `recipient`   | The recipient text.                                                                                            |
-| `createdAt`   | The generation time in UTC, ISO 8601.                                                                          |
-| `bookVersion` | The `--book-version` value or `null`. reTrace never changes or increases it.                                   |
-| `sourceHash`  | SHA-256 of the manuscript file.                                                                                |
-| `configHash`  | SHA-256 of the configuration file.                                                                             |
-| `outputHash`  | SHA-256 of the copy file.                                                                                      |
-| `output`      | The file name of the copy, without the directory.                                                              |
-| `status`      | `pending` while the copy file is not ready, then `issued`.                                                     |
-| `fingerprint` | For each control point: `id`, the variation `text`, the `original` text, and the `before` and `after` context. |
+| Field               | Content                                                                                                        |
+| ------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `copyId`            | 8 hexadecimal digits. Unique in the registry.                                                                  |
+| `recipient`         | The recipient text.                                                                                            |
+| `createdAt`         | The generation time in UTC, ISO 8601.                                                                          |
+| `bookVersion`       | The `--book-version` value or `null`. reTrace never changes or increases it.                                   |
+| `sourceHash`        | SHA-256 of the manuscript file.                                                                                |
+| `configHash`        | SHA-256 of the configuration file.                                                                             |
+| `outputHash`        | SHA-256 of the bytes of the copy file.                                                                         |
+| `output`            | The file name of the copy, without the directory.                                                              |
+| `status`            | `pending` while the copy file is not ready, then `issued`.                                                     |
+| `fingerprint`       | For each control point: `id`, the variation `text`, the `original` text, and the `before` and `after` context. |
+| `recordHashVersion` | The record hash format, `1`.                                                                                   |
+| `recordHash`        | SHA-256 of the record. See [Record hash](#record-hash).                                                        |
 
 The records keep the actual texts. Thus later changes of the configuration do not change the meaning of old records.
+
+### Record hash
+
+`recordHash` identifies one record. It does not depend on the other records, the JSON formatting, the key order in the file, or the place of the registry. Thus a copy of the registry in another directory or repository gives the same hash.
+
+Format 1 (`recordHashVersion: 1`):
+
+1. Take the record without `recordHash` and `status`. `status` changes from `pending` to `issued` after the hash is written. All other fields go into the hash, `recordHashVersion` and `outputHash` included.
+2. Serialize it as canonical JSON: no whitespace between tokens, object keys sorted by UTF-16 code units, arrays in their order, strings escaped as `JSON.stringify` does. The strings are not normalized or changed. For these values, this is the JSON Canonicalization Scheme (RFC 8785).
+3. Calculate SHA-256 of the UTF-8 bytes. Write it as 64 lowercase hexadecimal digits.
+
+reTrace uses only `node:crypto`. It needs no `shasum`, `sha256sum`, `openssl`, or Git.
+
+reTrace calculates the hash of each record with `recordHash` when it reads the registry. A different value stops each command, and reTrace does not change the registry. It never calculates the hash again for an existing record and never replaces a stored hash. Restore the registry from a backup, or compare it with the values that you sent to the recipient.
+
+Records from reTrace 0.1.0 have no `recordHash`. reTrace reads them, keeps them as they are, and does not add a hash to them. `status` shows their count.
+
+To check a record without reTrace, for example in Node.js:
+
+```js
+const { createHash } = require('node:crypto');
+const sorted = (v) =>
+  Array.isArray(v)
+    ? v.map(sorted)
+    : v && typeof v === 'object'
+      ? Object.fromEntries(
+          Object.keys(v)
+            .sort()
+            .map((k) => [k, sorted(v[k])])
+        )
+      : v;
+const { recordHash, status, ...content } = record;
+createHash('sha256')
+  .update(JSON.stringify(sorted(content)), 'utf8')
+  .digest('hex') === recordHash;
+```
 
 Rules for the registry:
 
@@ -369,6 +420,7 @@ Recovery:
 | A `pending` record and no copy file                       | The fingerprint stays used and is never given again. Run `generate` again to make a new copy.       |
 | A `pending` record and a copy file with the `outputHash`  | The copy is complete. The record stays `pending`, which is safe.                                    |
 | A file `.<name>.retrace-<hex>.tmp` next to an output file | An interrupted generation left it. Make sure that no tx-retrace process runs, then remove it.       |
+| "хеш записи не совпадает с её содержимым"                 | A record changed after generation. Restore the registry from a backup. Do not edit the hash.        |
 | A damaged registry                                        | Restore it from a backup. Do not make a new registry for a work that already has copies.            |
 
 ## Development
