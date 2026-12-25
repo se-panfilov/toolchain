@@ -324,13 +324,12 @@ end
 
 -- PDF page layout. The functions come from pdf.typ. A page break goes before the text after the title
 -- page, before a story or interlude title of level 1, and around a book page. A weak break never adds
--- an empty page. The beta notice stays on the title page. A personal notice at the start of the book stays
--- there too, after the beta notice.
+-- an empty page. The beta notice stays on the title page.
 local function typst_layout(blocks)
   local out = { typst("#show: rebook-body") }
   local first = true
   for _, block in ipairs(blocks) do
-    local beta_notice = block.t == "Div" and (has_class(block, "beta-notice") or (first and has_class(block, "personal-notice")))
+    local beta_notice = block.t == "Div" and has_class(block, "beta-notice")
     local book_page = is_book_page_div(block) and #block.content > 0
     if not beta_notice and (first or book_page or is_semantic_title_header(block)) then
       table.insert(out, typst("#pagebreak(weak: true)"))
@@ -350,9 +349,10 @@ local function typst_layout(blocks)
   return out
 end
 
--- A personal notice without visible blocks, for example after tx-retrace removed its marker.
-local function is_empty_personal_notice(block)
-  if block.t ~= "Div" or not has_class(block, "personal-notice") then
+-- A Div without visible blocks, for example after a build tool removed a marker from it.
+-- It does not separate a scene break from a title or a book page.
+local function is_empty_div(block)
+  if block.t ~= "Div" then
     return false
   end
   for _, child in ipairs(block.content) do
@@ -379,7 +379,7 @@ function Pandoc(doc)
   local function next_significant_block(start_index)
     for i = start_index, #blocks do
       local b = blocks[i]
-      if b and b.t ~= "Null" then
+      if b and b.t ~= "Null" and not is_empty_div(b) then
         return b
       end
     end
@@ -387,11 +387,12 @@ function Pandoc(doc)
   end
 
   for index, block in ipairs(blocks) do
-    if is_empty_personal_notice(block) then
-      -- An empty personal notice: a usual build removed the notice marker. The block is not written.
-    elseif is_scene_break_marker(block) then
+    if is_scene_break_marker(block) then
       local next_significant = next_significant_block(index + 1)
-      local suppress = is_header_level_one(previous_significant)
+      -- A scene break before the text of the book, or right after the beta notice, separates no scenes.
+      local suppress = previous_significant == nil
+        or (previous_significant.t == "Div" and has_class(previous_significant, "beta-notice"))
+        or is_header_level_one(previous_significant)
         or is_book_page_div(previous_significant)
         or is_header_level_one(next_significant)
         or is_book_page_div(next_significant)
@@ -447,7 +448,7 @@ function Pandoc(doc)
           end
         else
           table.insert(out, block)
-          if block.t ~= "Null" then
+          if block.t ~= "Null" and not is_empty_div(block) then
             previous_significant = block
           end
         end
@@ -462,13 +463,13 @@ function Pandoc(doc)
           end
         else
           table.insert(out, block)
-          if block.t ~= "Null" then
+          if block.t ~= "Null" and not is_empty_div(block) then
             previous_significant = block
           end
         end
       else
         table.insert(out, block)
-        if block.t ~= "Null" then
+        if block.t ~= "Null" and not is_empty_div(block) then
           previous_significant = block
         end
       end
