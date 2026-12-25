@@ -275,13 +275,15 @@ export async function runGenerate(options: GenerateOptions, prompts: Asker | und
 
     // 1. The copy goes into a temporary file next to the output. 2. The registry gets a pending record.
     // 3. The copy gets its name. 4. The record becomes issued. A failure after step 2 keeps the fingerprint used.
-    checkNewFile(output, 'Выходной файл');
-    const temporary = writeTemporary(output, bytes, 0o644);
+    // Both future registry states are built and validated before any file is written.
     const pending: Registry = { ...registry, copies: [...registry.copies, record] };
     const pendingText = serializeRegistry(pending);
     const issuedText = serializeRegistry({ ...pending, copies: pending.copies.map((copy) => (copy.copyId === copyId ? { ...copy, status: 'issued' } : copy)) });
     checkRegistryText(pendingText);
     checkRegistryText(issuedText);
+    checkNewFile(output, 'Выходной файл');
+    // Until the pending record is written, a failure removes the temporary copy: no record points to it.
+    const temporary = writeTemporary(output, bytes, 0o644);
     try {
       if (file) replaceAtomic(registryPath, pendingText, file.hash, 'Реестр');
       else writeNew(registryPath, pendingText, 0o600, 'Реестр');
@@ -437,6 +439,7 @@ function checkRegistryText(text: string): void {
 const stateLabels: Record<PointState, string> = {
   match: 'совпадение',
   weak: 'текст найден вне своего контекста',
+  ambiguous: 'текст найден в нескольких подходящих местах',
   conflict: 'другой вариант',
   missing: 'не найдено'
 };
@@ -456,6 +459,7 @@ function describeCandidate(result: CopyResult, say: Say): void {
   say(`Совпадений: ${result.matched} из ${result.total}`);
   say(`Противоречий: ${result.conflicts}`);
   if (result.weak) say(`Найдено вне контекста: ${result.weak}`);
+  if (result.ambiguous) say(`Неоднозначных мест: ${result.ambiguous}`);
 }
 
 const pendingNote = 'Запись в состоянии pending: регистрация экземпляра не завершена, выдача экземпляра не подтверждена.';

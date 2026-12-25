@@ -42,7 +42,9 @@ Terminal output replaces control and format characters with `?`. Colors are adde
 | Registry, new      | A temporary file, then a hard link to the final name. It fails when the name exists.                                                         |
 | Registry, existing | A temporary file with the same mode, a hash check of the current file, then `rename`. A file with more than one link is an error.            |
 | Copy               | A hard link from the temporary file to the final name, then removal of the temporary name.                                                   |
-| `clean` output     | The same method as a copy.                                                                                                                   |
+
+Both future registry texts (with the `pending` and with the `issued` record) are made and checked before the temporary copy is written. A failed check leaves no file. When the first registry write fails, reTrace removes the temporary copy. After the `pending` record is written, reTrace removes no copy and no record.
+| `clean` output | The same method as a copy. |
 
 Before the first write, reTrace checks the future registry text with the same parser that reads the registry, and checks the size limit. A record that the parser would reject stops the generation before any file changes.
 A failed final write (`pending` to `issued`) is an error with exit code 1. The copy and the `pending` record stay, and the fingerprint stays used.
@@ -64,9 +66,10 @@ This check finds a change by a program that ignores the lock. It cannot stop suc
 - A stale lock after a crash stops generation until the user removes it. This is intentional: an automatic removal can give one fingerprint two times.
 - A user can delete or edit the registry. A new registry for a work with copies can give used fingerprints again. reTrace asks for `--create-registry` or a confirmation, but cannot detect the history of a deleted registry.
 - JSON with repeated keys is accepted by `JSON.parse`, which keeps the last value. The later checks apply to that value.
-- Identification is statistical evidence. Collusion of recipients, edits, and retellings can remove it. reTrace reports insufficient data instead of a recipient in these conditions. The rules prefer an uncertain result to a false unique one: word boundaries, one occurrence for each control point in the record order, and other copies with matched variations at control points that the candidate does not have make the result contradictory.
+- Identification is statistical evidence. Collusion of recipients, edits, and retellings can remove it. reTrace reports insufficient data instead of a recipient in these conditions. The rules prefer an uncertain result to a false unique one: word boundaries, one occurrence for each control point in the record order, the known texts of each identifier from all versions, points with more than one possible place, and other copies with matched variations at control points that the candidate does not have make the result partial or contradictory.
 - A byte-for-byte match of a file with `outputHash` shows that the file is a registered copy. It does not show who distributed it.
 - A new version that uses an earlier variation as its original text can make an unchanged copy look like the earlier copy. `status` warns about it, but reTrace does not stop the edit.
+- A control point identifier names one fragment in all versions. When an old identifier is used for another fragment, the texts of both fragments are known texts of that identifier. The context check keeps them apart in most texts, but use a new identifier for a new fragment.
 - A registry with changed control point identifiers does not block the old texts under the new identifiers. `generate` stops when no identifier is common. When only some identifiers changed, the old texts under the changed identifiers are not blocked.
 - `recordHash` finds accidental and unauthorized changes of a record only when the stored value is compared with a value kept elsewhere, for example in the letter to the recipient. A person who can write the registry can change a record and calculate a new hash. The hash is not a signature and has no time stamp.
 - `Markdown SHA-256` is the hash of the Markdown copy. Files that other tools make from it have other hashes.
