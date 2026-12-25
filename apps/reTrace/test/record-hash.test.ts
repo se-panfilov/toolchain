@@ -151,6 +151,7 @@ describe('generation output', () => {
       output: undefined,
       notice: true,
       createRegistry: true,
+      allowDisjoint: false,
       dryRun: false,
       yes: true
     };

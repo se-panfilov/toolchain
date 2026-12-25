@@ -65,7 +65,7 @@ He stopped at the door.
 - A control point can contain one sentence, many sentences, or many paragraphs. It must contain text.
 - Nested and overlapping control points are errors.
 - An identifier is the permanent name of one meaningful fragment. It does not depend on a number, a version, or a position in the text. Keep it when you edit the fragment or move it. Do not use it again for a different fragment, and do not rename it: the registry keeps the old texts with their identifiers, and only equal identifiers let old fingerprints block new combinations.
-- When a non-empty registry has no identifier of the manuscript, `generate` stops, also with `--dry-run`. When the original text under an old identifier has few words in common with the registered original, `generate` and `status` show a warning. An ordinary edit of the wording gives no warning.
+- When a non-empty registry has no identifier of the manuscript, `generate` stops, also with `--dry-run`. Only for a new set of control points on purpose, add `--allow-disjoint-control-points`. See [New set of control points](#new-set-of-control-points). When the original text under an old identifier has few words in common with the registered original, `generate` and `status` show a warning. An ordinary edit of the wording gives no warning.
 
 Put the optional notice marker where the notice must be:
 
@@ -149,6 +149,7 @@ npx tx-retrace generate manuscript.md \
 - A missing registry is an error, because a wrong path can start a new history and give used fingerprints again. Add `--create-registry` for the first copy. In a terminal, reTrace asks instead.
 - `--no-notice` removes the notice marker and adds no notice.
 - `--dry-run` shows the selected combination and the output path. It writes no file, does not change the registry, and reserves no combination.
+- `--allow-disjoint-control-points` permits a manuscript whose control point identifiers are not in any record of a non-empty registry. Use it one time, for the first copy of a new set. See [New set of control points](#new-set-of-control-points).
 
 A second run for the same recipient makes a new copy with a new fingerprint.
 
@@ -203,7 +204,7 @@ npx tx-retrace status manuscript.md --config retrace.yml --registry retrace-regi
 It also shows errors and warnings:
 
 - pending records;
-- a registry that has no control point of this manuscript;
+- a registry that has no control point identifier of this manuscript. The records stay used, but they do not decrease the capacity of this set;
 - a control point whose original text has few words in common with the original text in the registry under the same identifier;
 - registered copies that the current original text cannot be told apart from (for example, the new version uses an earlier variation as its original text). The warning names the copy and its book version.
 
@@ -389,6 +390,33 @@ Rules for the registry:
 `--book-version` adds an optional version to the record, for example `1.2.0`.
 It has letters, digits, `.`, `+`, `_`, and `-`, up to 64 characters.
 reTrace does not read or change metadata files of the work. An external script can read the version and give it to reTrace.
+
+## New set of control points
+
+After a large revision of the work, the earlier fragments can be unsuitable for control points. The author can then mark new fragments with new identifiers, for example `v2-1`, `v2-2`, and `v2-3` instead of `v1-1`, `v1-2`, and `v1-3`. The prefixes are a convention of the author, not a rule of reTrace. Keep the identifier of each fragment that stays in the text. Do not make a new set only for a new version or a new order of control points.
+
+Each edition has its own manuscript and configuration. All editions use one registry for the work:
+
+```sh
+# Edition 1.0.0. Add --create-registry to the first copy of the work.
+npx tx-retrace generate manuscript-v1.md --config config/retrace-v1.yml \
+  --registry retrace-registry.json --book-version 1.0.0 \
+  --recipient reader-a --output personal-v1-reader-a.md --yes
+
+# The first copy of edition 2.0.0 with new identifiers.
+npx tx-retrace generate manuscript-v2.md --config config/retrace-v2.yml \
+  --registry retrace-registry.json --book-version 2.0.0 \
+  --recipient reader-b --output personal-v2-reader-b.md \
+  --allow-disjoint-control-points --yes
+```
+
+- The option is necessary only when no record of the registry has an identifier of the manuscript. After the first copy of the new set, the next copies of that set and of the earlier editions need no option. Do not add the option to a usual build script: then a wrong registry or a mistake in the identifiers does not stop the build.
+- With the option, `generate` shows a warning on stderr. The registry is read again under the lock and checked again.
+- The option does not remove, change, or release records. The records of each set block the combinations of that set by their common identifiers. A new book version or another configuration path with the same identifiers does not release used combinations.
+- The records of a set with other identifiers do not decrease the capacity of the new set: they have no common control point with it.
+- `identify` uses all records of the registry, without a configuration, a version, or a set filter.
+- Different identifiers do not make the texts of the sets different. When a text agrees with copies of two sets, `identify` reports more than one copy or a contradictory result.
+- The author is responsible for the use of the registry of the same work.
 
 ## Use with reBook and other pipelines
 
