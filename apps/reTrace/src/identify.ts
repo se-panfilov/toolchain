@@ -164,7 +164,8 @@ const better = (a: CopyResult, b: CopyResult): boolean => a.matched > b.matched 
 
 /**
  * Points of other records that match a variation, not the original text, at a control point that
- * the full candidate does not have. They show that the text also contains another copy.
+ * the full candidate does not have. They show that the text also contains another copy. An ambiguous
+ * point counts too: its place is not certain, but the variation is in its context.
  */
 function competitors(full: CopyResult, results: readonly CopyResult[]): CopyResult[] {
   const ids = new Set(full.record.fingerprint.map((entry) => entry.id));
@@ -173,7 +174,8 @@ function competitors(full: CopyResult, results: readonly CopyResult[]): CopyResu
       result !== full &&
       result.points.some((point, index) => {
         const entry = result.record.fingerprint[index];
-        return point.state === 'match' && entry !== undefined && !ids.has(point.id) && normalizeText(entry.text) !== normalizeText(entry.original);
+        // An ambiguous point is not a match of that copy, but its variation is still in the text.
+        return (point.state === 'match' || point.state === 'ambiguous') && entry !== undefined && !ids.has(point.id) && normalizeText(entry.text) !== normalizeText(entry.original);
       })
   );
 }

@@ -1,6 +1,6 @@
 {
   "name": "tx-retrace",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Make individual copies of a Markdown manuscript from author-approved text variants, and find the copy that a suspect text comes from",
   "private": false,
   "type": "module",
