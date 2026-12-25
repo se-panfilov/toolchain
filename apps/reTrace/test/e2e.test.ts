@@ -69,7 +69,8 @@ test('E2E-01 generation makes a correct Markdown copy and a registry record', (t
   for (const entry of copy?.fingerprint ?? []) expect(output).toContain(entry.text);
   // The copy differs from the original at least at one control point.
   expect(copy?.fingerprint.some((entry) => !fourPoints.some((point) => point.original === entry.text))).toBe(true);
-  expect(statSync(join(directory, 'retrace-registry.json')).mode & 0o077).toBe(0);
+  // Windows has no POSIX permission bits. There, the registry gets the access list of its directory.
+  if (process.platform !== 'win32') expect(statSync(join(directory, 'retrace-registry.json')).mode & 0o077).toBe(0);
   expect(existsSync(join(directory, 'retrace-registry.json.lock'))).toBe(false);
 });
 

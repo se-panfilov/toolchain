@@ -64,4 +64,5 @@ This check finds a change by a program that ignores the lock. It cannot stop suc
 - Identification is statistical evidence. Collusion of recipients, edits, and retellings can remove it. reTrace reports insufficient data instead of a recipient in these conditions.
 - The registry contains personal data of recipients. Its protection is the responsibility of the user. reTrace sets mode 0600 only for a new registry.
 - On Windows, `O_NOFOLLOW` is not available. reTrace then uses only the `lstat` check for links, which has a small time window. macOS and Linux are the tested platforms.
+- On Windows, the `0600` mode has no effect. The registry, the copies, and the temporary files get the access list of their directory. Keep them in a directory that only the owner can read.
 - The `yaml` package is a runtime dependency. It has no dependencies and no installation scripts. Its version is fixed in the lockfile.
