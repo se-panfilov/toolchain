@@ -24,18 +24,9 @@ export type TextFile = { path: string; text: string; bytes: Buffer; hash: string
  */
 export function readText(path: string, limit: number, label: string, noLink = false): TextFile {
   const absolute = resolve(path);
-  // A FIFO or a device can block the open call. Check the type before the open. The descriptor check repeats it.
-  let before: Stats;
-  try {
-    before = statSync(absolute);
-  } catch (error) {
-    if (code(error) === 'ENOENT') throw new FileError(`${label} не найден: ${absolute}`);
-    throw new FileError(`Не удалось открыть ${label}: ${absolute} (${code(error) ?? 'ошибка'})`);
-  }
-  if (!before.isFile()) throw new FileError(`${label} должен быть обычным файлом: ${absolute}`);
   let fd: number;
   try {
-    // O_NONBLOCK keeps a FIFO that replaced the file after the check from blocking. O_NOFOLLOW is not available on Windows. There, the lstat check below is the only link check.
+    // O_NONBLOCK keeps a FIFO from blocking the open call. The descriptor check below then rejects it. O_NOFOLLOW is not available on Windows. There, the lstat check below is the only link check.
     const flags = constants.O_RDONLY | (process.platform !== 'win32' ? constants.O_NONBLOCK | (noLink ? constants.O_NOFOLLOW : 0) : 0);
     fd = openSync(absolute, flags);
   } catch (error) {
@@ -46,7 +37,7 @@ export function readText(path: string, limit: number, label: string, noLink = fa
   try {
     const stats = fstatSync(fd);
     if (!stats.isFile()) throw new FileError(`${label} должен быть обычным файлом: ${absolute}`);
-    if (noLink && lstatSync(absolute).isSymbolicLink()) throw new FileError(`${label} не должен быть символической ссылкой: ${absolute}`);
+    if (noLink && process.platform === 'win32' && lstatSync(absolute).isSymbolicLink()) throw new FileError(`${label} не должен быть символической ссылкой: ${absolute}`);
     if (stats.size > limit) throw new FileError(`${label} больше ${Math.floor(limit / 1024 / 1024)} МиБ: ${absolute}`);
     const bytes = Buffer.alloc(stats.size);
     let offset = 0;
@@ -198,12 +189,12 @@ export function removeQuietly(path: string): void {
  * hash `expectedHash`. A different hash means that another program changed the file: nothing is written.
  */
 export function replaceAtomic(target: string, data: string, expectedHash: string, label: string): void {
-  const current = lstatSync(target);
-  if (!current.isFile() || current.isSymbolicLink() || current.nlink !== 1) throw new FileError(`${label} должен быть обычным файлом без ссылок: ${target}`);
-  const temporary = writeTemporary(target, data, current.mode & 0o777);
+  // Read the current file through one descriptor: its type, link count, mode, and content come from the same file.
+  const current = readText(target, limits.registry, label, true);
+  if (current.stats.nlink !== 1) throw new FileError(`${label} должен быть обычным файлом без ссылок: ${target}`);
+  if (current.hash !== expectedHash) throw new FileError(`${label} изменён другой программой во время операции: ${target}. Ничего не записано. Повторите команду.`);
+  const temporary = writeTemporary(target, data, current.stats.mode & 0o777);
   try {
-    const now = readFileSync(target);
-    if (sha256(now) !== expectedHash) throw new FileError(`${label} изменён другой программой во время операции: ${target}. Ничего не записано. Повторите команду.`);
     renameSync(temporary, target);
   } catch (error) {
     removeQuietly(temporary);
