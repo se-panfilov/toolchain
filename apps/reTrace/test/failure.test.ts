@@ -105,15 +105,24 @@ test('a failed generation shows no hash block', async (t) => {
   }
 });
 
-test('a copy with a record left pending shows no hash block', async (t) => {
+test('a failed final registry write is an error: the copy and the pending record stay, no hash block', async (t) => {
   const directory = workspace(t);
   setup(directory);
   await runGenerate(options(directory, 'r0'), undefined, quiet, quiet);
   const lines: string[] = [];
+  const emitted: string[] = [];
   failure.step = 'issued';
-  const output = await runGenerate(options(directory, 'r1'), undefined, (text) => lines.push(text), quiet);
-  expect(output && existsSync(output)).toBe(true);
-  expect(readRegistry(directory).copies[1]?.status).toBe('pending');
-  expect(lines.some((line) => line.includes('остался pending'))).toBe(true);
+  await expect(
+    runGenerate(
+      options(directory, 'r1'),
+      undefined,
+      (text) => lines.push(text),
+      (line) => emitted.push(line)
+    )
+  ).rejects.toThrow('не завершена');
+  expect(emitted).toEqual([]);
+  const record = readRegistry(directory).copies[1];
+  expect(record?.status).toBe('pending');
+  expect(existsSync(join(directory, record!.output))).toBe(true);
   expect(lines.filter((line) => /^(Copy ID|Registry entry SHA-256|Markdown SHA-256): /.test(line))).toEqual([]);
 });

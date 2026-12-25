@@ -105,9 +105,19 @@ export function withRecordHash(record: CopyRecord): CopyRecord {
   return { ...versioned, recordHash: recordHashOf(versioned) };
 }
 
-function text(value: unknown, where: string, options: { empty?: boolean; singleLine?: boolean } = {}): string {
+/**
+ * A string field. Service fields (identifiers, names, times, hashes) have no control or invisible format
+ * characters. Content fields (`content: true`) keep the manuscript text as it is: soft hyphens, lone CR at a
+ * context boundary, and other characters of a valid manuscript are accepted. Only well-formed Unicode is required.
+ * The terminal output removes control characters from all text, so content fields cannot control the terminal.
+ */
+function text(value: unknown, where: string, options: { empty?: boolean; singleLine?: boolean; content?: boolean } = {}): string {
   if (typeof value !== 'string') throw new RegistryError(`${where}: ожидается строка.`);
   if (!options.empty && value.trim() === '') throw new RegistryError(`${where}: пустая строка.`);
+  if (options.content) {
+    if (/\p{Cs}/u.test(value)) throw new RegistryError(`${where}: некорректный Unicode.`);
+    return value;
+  }
   const checked = options.singleLine ? value : value.replace(/\r\n|[\n\t]/g, '');
   if (forbidden.test(checked)) throw new RegistryError(`${where}: недопустимые символы.`);
   return value;
@@ -177,14 +187,14 @@ export function parseRegistry(source: string): Registry {
       if (!controlPointIdPattern.test(id)) throw new RegistryError(`${place}: некорректный идентификатор КТ.`);
       if (points.has(id)) throw new RegistryError(`${place}: КТ ${id} повторяется.`);
       points.add(id);
-      const variation = text(entry.text, `${place}, text`);
+      const variation = text(entry.text, `${place}, text`, { content: true });
       if (normalizeText(variation) === '') throw new RegistryError(`${place}: текст пуст после нормализации.`);
       return {
         id,
         text: variation,
-        original: text(entry.original, `${place}, original`),
-        before: text(entry.before, `${place}, before`, { empty: true }),
-        after: text(entry.after, `${place}, after`, { empty: true })
+        original: text(entry.original, `${place}, original`, { content: true }),
+        before: text(entry.before, `${place}, before`, { empty: true, content: true }),
+        after: text(entry.after, `${place}, after`, { empty: true, content: true })
       };
     });
     const [sourceHash = '', configHash = '', outputHash = ''] = hashes;

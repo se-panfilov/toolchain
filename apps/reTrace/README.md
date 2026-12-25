@@ -64,7 +64,8 @@ He stopped at the door.
 - Each identifier occurs one time in the manuscript.
 - A control point can contain one sentence, many sentences, or many paragraphs. It must contain text.
 - Nested and overlapping control points are errors.
-- Do not use an identifier again for a different fragment after you edit the work. The registry keeps the old texts with their identifiers.
+- An identifier is the permanent name of one meaningful fragment. It does not depend on a number, a version, or a position in the text. Keep it when you edit the fragment or move it. Do not use it again for a different fragment, and do not rename it: the registry keeps the old texts with their identifiers, and only equal identifiers let old fingerprints block new combinations.
+- When a non-empty registry has no identifier of the manuscript, `generate` stops, also with `--dry-run`. When the original text under an old identifier has few words in common with the registered original, `generate` and `status` show a warning. An ordinary edit of the wording gives no warning.
 
 Put the optional notice marker where the notice must be:
 
@@ -199,7 +200,13 @@ npx tx-retrace status manuscript.md --config retrace.yml --registry retrace-regi
 | Недоступно из-за реестра            | Combinations that conflict with a registered fingerprint. See [Uniqueness](#uniqueness). |
 | Осталось                            | Combinations that are available for new copies.                                          |
 
-It also shows errors and warnings, for example pending records or a registry that has no control point of this manuscript.
+It also shows errors and warnings:
+
+- pending records;
+- a registry that has no control point of this manuscript;
+- a control point whose original text has few words in common with the original text in the registry under the same identifier;
+- registered copies that the current original text cannot be told apart from (for example, the new version uses an earlier variation as its original text). The warning names the copy and its book version.
+
 The exit code is 1 when an error occurs.
 
 ## Capacity
@@ -213,6 +220,16 @@ The exit code is 1 when an error occurs.
 
 The personal copy count is one less than the combination count when each control point has `original: true`.
 reTrace has no limit on the number of control points and variations. It uses big integers for the counts.
+
+When the combinations are used up, add new variations to the existing control points first. A registered fingerprint blocks each combination with the same texts at the common control points. Thus a new control point adds few combinations. Example: 255 copies with four control points, four variations each (original included):
+
+| Change                                     | Combinations | Available |
+| ------------------------------------------ | -----------: | --------: |
+| None                                       |          256 |         0 |
+| A fifth control point with four variations |        1 024 |         3 |
+| A fifth variation at one control point     |          320 |        64 |
+
+reTrace does not make the check of registered fingerprints weaker to get more combinations.
 
 ## Uniqueness
 
@@ -256,11 +273,23 @@ reTrace normalizes the suspect text and each registered text before the comparis
 Letters, digits, other punctuation, and letter case do not change. Thus two different wordings stay different.
 For text from paged formats, reTrace also tries a second form, where a hyphen at a line end between two letters is removed.
 
+### Exact file
+
+First, reTrace compares the SHA-256 of the file bytes with the `outputHash` of each record, also of records without a record hash. When one record has the same hash, reTrace reports that the file is byte for byte equal to that copy and shows its status. When more records have it, reTrace shows all of them and does not select one. Without an equal hash, reTrace analyzes the text.
+
 ### Context
 
 The registry keeps up to 120 characters of the copy before and after each variation.
 A variation is a match only when most of its six nearest context words on each side occur near it.
 Thus an accidental occurrence of the same phrase in another place is not a match. A page number or a running head between the context and the variation is permitted.
+
+### Occurrences
+
+- A phrase that starts or ends with a letter or a digit must start or end at a word boundary. "кот" in "котёнок" is not a match.
+- Each control point of a record needs its own occurrence. The occurrences must be in the order of the control points in the record and must not overlap. Thus one occurrence of "Она улыбнулась." cannot confirm four control points with that text.
+- A record is compared with one form of the text: the plain form or the form without line-end hyphens, whichever gives more matches. The forms are not mixed, so one occurrence cannot count twice.
+- When a variation is a part of a longer known text of the same control point, an occurrence inside the longer text counts for the longer text.
+- Equal texts at different control points are permitted. Their order and context tell them apart.
 
 ### Results
 
@@ -271,15 +300,17 @@ Thus an accidental occurrence of the same phrase in another place is not a match
 | другой вариант                    | The original text or a variation of another copy is in the context. This is a conflict. |
 | не найдено                        | No known text of this control point is in its context.                                  |
 
-| Result                                           | Condition                                                                        |
-| ------------------------------------------------ | -------------------------------------------------------------------------------- |
-| Найдено уникальное соответствие                  | One copy matches at all its control points with no conflict.                     |
-| Найдено частичное соответствие одному экземпляру | One copy has the most matches and no conflict, but not all control points match. |
-| Текст соответствует нескольким экземплярам       | Two or more copies have equal evidence.                                          |
-| Найдены противоречивые совпадения                | The best copy has a conflict: signs of different copies, or edited text.         |
-| Совпадений не найдено                            | No copy matches at any control point.                                            |
+| Result                                           | Condition                                                                                                                                                                                                     |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Найдено уникальное соответствие                  | One copy matches at all its control points with no conflict, and no other copy has a matched variation at a control point that this copy does not have.                                                       |
+| Найдено частичное соответствие одному экземпляру | One copy has the most matches and no conflict, but not all control points match.                                                                                                                              |
+| Текст соответствует нескольким экземплярам       | Two or more copies have equal evidence.                                                                                                                                                                       |
+| Найдены противоречивые совпадения                | The best copy has a conflict, or another copy has a matched variation at a control point that the full candidate does not have: signs of different copies or versions, or edited text. Both copies are shown. |
+| Совпадений не найдено                            | No copy matches at any control point.                                                                                                                                                                         |
 
 Only the first result is an identification. A partial match, also with one candidate, is not a confirmed identification.
+A matched variation that is equal to the original text of its control point is not evidence against a full candidate: the original text is common to many copies.
+A match with a `pending` record is marked. The registration of that copy did not complete, so the record does not confirm that the copy was sent.
 The result shows that a text agrees with a registered copy. It does not show who distributed the text.
 
 ## Registry
@@ -346,6 +377,7 @@ Rules for the registry:
 
 - Keep the registry and make backups of it. A lost registry cannot identify copies and lets reTrace give used fingerprints again.
 - Do not edit records by hand. reTrace checks the structure before each use and stops at each problem.
+- Content fields (`text`, `original`, `before`, `after`) keep the manuscript text as it is, also soft hyphens and a lone CR where the 120-character context divides a CRLF. Service fields (identifiers, recipient, times, hashes, file name) have no control or invisible characters. The terminal output replaces control characters in all text.
 - Do not publish the registry. It contains recipient names and the positions of the control points.
 - Keep the registry out of the npm package and out of public repositories.
 
@@ -400,7 +432,9 @@ Generation stops, writes no copy, and does not change the registry in these cond
 - The manuscript is not UTF-8 text, has no control points, or has invalid markup.
 - The YAML text or the configuration is not valid, or it does not agree with the markup.
 - The registry is damaged, has an unknown format, or is a symbolic link.
+- The registry has records, but no control point identifier of the manuscript.
 - No free combination remains.
+- The new registry text does not pass the check that reads the registry, or it is larger than the size limit. reTrace checks it before it writes a file.
 - The output file exists, or it is the manuscript, the configuration, or the registry.
 
 Generation is one operation with these steps:
@@ -412,16 +446,18 @@ Generation is one operation with these steps:
 5. It gives the copy its final name. This step never replaces a file.
 6. It changes the record to `issued` and removes the lock file.
 
+When step 6 fails, the generation is not complete. The exit code is 1, stdout gets no path, and reTrace shows no SHA-256 lines. The copy file and the `pending` record stay, so the fingerprint stays used. stderr tells the path of the copy and the state of the record, when reTrace can read it again.
+
 Recovery:
 
-| Condition                                                 | Action                                                                                              |
-| --------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| "Реестр занят другой операцией"                           | Make sure that no tx-retrace process runs. Then remove `<registry>.lock` and run the command again. |
-| A `pending` record and no copy file                       | The fingerprint stays used and is never given again. Run `generate` again to make a new copy.       |
-| A `pending` record and a copy file with the `outputHash`  | The copy is complete. The record stays `pending`, which is safe.                                    |
-| A file `.<name>.retrace-<hex>.tmp` next to an output file | An interrupted generation left it. Make sure that no tx-retrace process runs, then remove it.       |
-| "хеш записи не совпадает с её содержимым"                 | A record changed after generation. Restore the registry from a backup. Do not edit the hash.        |
-| A damaged registry                                        | Restore it from a backup. Do not make a new registry for a work that already has copies.            |
+| Condition                                                 | Action                                                                                                                                                                                                                                   |
+| --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| "Реестр занят другой операцией"                           | Make sure that no tx-retrace process runs. Then remove `<registry>.lock` and run the command again.                                                                                                                                      |
+| A `pending` record and no copy file                       | The fingerprint stays used and is never given again. Run `generate` again to make a new copy.                                                                                                                                            |
+| A `pending` record and a copy file with the `outputHash`  | The copy file is complete, but its registration is not. The record stays `pending`, which is safe. Restore the registry write access, check the file with `identify` (exact SHA-256), and send the copy only when you accept this state. |
+| A file `.<name>.retrace-<hex>.tmp` next to an output file | An interrupted generation left it. Make sure that no tx-retrace process runs, then remove it.                                                                                                                                            |
+| "хеш записи не совпадает с её содержимым"                 | A record changed after generation. Restore the registry from a backup. Do not edit the hash.                                                                                                                                             |
+| A damaged registry                                        | Restore it from a backup. Do not make a new registry for a work that already has copies.                                                                                                                                                 |
 
 ## Development
 
