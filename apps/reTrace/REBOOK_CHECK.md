@@ -17,7 +17,7 @@ reTrace does not depend on reBook. The check uses both programs one after the ot
 
 The same procedure was then done with the build script of a real book project. That project uses reBook and its own Typst layout. Three control points were added to a temporary copy of its manuscript. Its registry already had records of reTrace 0.1.0 (without a record hash) and 0.2.0. See the results below.
 
-The check was done again for version 1.0.0, after the changes of identification. The results below are of that run.
+The check was done again for version 1.0.1, after the changes of identification. The results below are of that run. The registry of the book project had records of reTrace 0.1.0, 0.2.0, and 1.0.0. `status` read it with 1.0.1, and the registry file did not change.
 
 ## Tools
 
@@ -28,7 +28,7 @@ The check was done again for version 1.0.0, after the changes of identification.
 | Typst     | 0.15.1              |
 | pdftotext | Poppler 24.02.0     |
 | reBook    | 2.5.0 (local build) |
-| reTrace   | 1.0.0 (local build) |
+| reTrace   | 1.0.1 (local build) |
 
 The check ran on Linux. It did not run on macOS. EPUBCheck was not installed, so reBook skipped the EPUB check.
 

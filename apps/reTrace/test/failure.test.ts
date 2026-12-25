@@ -9,12 +9,24 @@ import { beforeEach, expect, test, vi } from 'vitest';
 
 import { key, readRegistry, setup, snapshot, workspace } from './helpers.js';
 
-const failure = vi.hoisted(() => ({ step: '' }));
+const failure = vi.hoisted(() => ({ step: '', registryLimit: 0, temporaries: 0 }));
 
 vi.mock('@reTrace/files', async (original) => {
   const actual = await original<typeof Files>();
   return {
     ...actual,
+    // A registry limit that a test can lower. The limit of 0 keeps the real value.
+    limits: {
+      manuscript: actual.limits.manuscript,
+      config: actual.limits.config,
+      get registry() {
+        return failure.registryLimit || actual.limits.registry;
+      }
+    },
+    writeTemporary: (target: string, data: string | Uint8Array, mode: number) => {
+      failure.temporaries++;
+      return actual.writeTemporary(target, data, mode);
+    },
     publishNew: (temporary: string, target: string, label: string) => {
       if (failure.step === 'publish') throw new actual.FileError(`simulated failure for ${label}`);
       actual.publishNew(temporary, target, label);
@@ -30,6 +42,8 @@ vi.mock('@reTrace/files', async (original) => {
 
 beforeEach(() => {
   failure.step = '';
+  failure.registryLimit = 0;
+  failure.temporaries = 0;
 });
 
 const quiet = (): void => undefined;
@@ -124,5 +138,29 @@ test('a failed final registry write is an error: the copy and the pending record
   const record = readRegistry(directory).copies[1];
   expect(record?.status).toBe('pending');
   expect(existsSync(join(directory, record!.output))).toBe(true);
+  expect(lines.filter((line) => /^(Copy ID|Registry entry SHA-256|Markdown SHA-256): /.test(line))).toEqual([]);
+});
+
+test('a future registry over the size limit stops the generation before the copy is written', async (t) => {
+  const directory = workspace(t);
+  setup(directory);
+  await runGenerate(options(directory, 'r0'), undefined, quiet, quiet);
+  const before = snapshot(directory);
+  // The current registry can be read. A registry with one more record is over the limit.
+  failure.registryLimit = Buffer.byteLength(readFileSync(join(directory, 'retrace-registry.json'), 'utf8')) + 10;
+  failure.temporaries = 0;
+  const lines: string[] = [];
+  const emitted: string[] = [];
+  await expect(
+    runGenerate(
+      options(directory, 'r1'),
+      undefined,
+      (text) => lines.push(text),
+      (line) => emitted.push(line)
+    )
+  ).rejects.toThrow('Файлы и реестр не изменены');
+  expect(failure.temporaries).toBe(0);
+  expect(snapshot(directory)).toEqual(before);
+  expect(emitted).toEqual([]);
   expect(lines.filter((line) => /^(Copy ID|Registry entry SHA-256|Markdown SHA-256): /.test(line))).toEqual([]);
 });

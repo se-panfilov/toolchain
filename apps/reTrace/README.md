@@ -288,17 +288,20 @@ Thus an accidental occurrence of the same phrase in another place is not a match
 - A phrase that starts or ends with a letter or a digit must start or end at a word boundary. "кот" in "котёнок" is not a match.
 - Each control point of a record needs its own occurrence. The occurrences must be in the order of the control points in the record and must not overlap. Thus one occurrence of "Она улыбнулась." cannot confirm four control points with that text.
 - A record is compared with one form of the text: the plain form or the form without line-end hyphens, whichever gives more matches. The forms are not mixed, so one occurrence cannot count twice.
+- The known texts of a control point are all its variations and original texts in the registry, from all versions. The identifier is the key: after an edit of the original text under the same identifier, the variations of the earlier versions stay known texts of the point. The context of each text is still checked.
 - When a variation is a part of a longer known text of the same control point, an occurrence inside the longer text counts for the longer text.
+- When the variation of a matched point is in its context at more than one place between the matched points before and after it, the text does not show which place is the control point. The point is not counted as a match.
 - Equal texts at different control points are permitted. Their order and context tell them apart.
 
 ### Results
 
-| State of a control point          | Meaning                                                                                 |
-| --------------------------------- | --------------------------------------------------------------------------------------- |
-| совпадение                        | The variation of the copy is in its context.                                            |
-| текст найден вне своего контекста | The variation text is in the file, but in another place. It is not counted as a match.  |
-| другой вариант                    | The original text or a variation of another copy is in the context. This is a conflict. |
-| не найдено                        | No known text of this control point is in its context.                                  |
+| State of a control point                    | Meaning                                                                                        |
+| ------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| совпадение                                  | The variation of the copy is in its context.                                                   |
+| текст найден вне своего контекста           | The variation text is in the file, but in another place. It is not counted as a match.         |
+| текст найден в нескольких подходящих местах | The variation is in its context at more than one possible place. It is not counted as a match. |
+| другой вариант                              | The original text or a variation of another copy is in the context. This is a conflict.        |
+| не найдено                                  | No known text of this control point is in its context.                                         |
 
 | Result                                           | Condition                                                                                                                                                                                                     |
 | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -440,7 +443,7 @@ Generation stops, writes no copy, and does not change the registry in these cond
 Generation is one operation with these steps:
 
 1. reTrace takes the lock file `<registry>.lock`. Another generation waits up to 30 seconds.
-2. It reads the registry and selects a free combination.
+2. It reads the registry and selects a free combination. It makes the registry texts with the `pending` and the `issued` record and checks them, the size limit included. When a check fails, no file is written.
 3. It writes the copy into a temporary file next to the output file.
 4. It writes the registry with a `pending` record. The registry is replaced atomically.
 5. It gives the copy its final name. This step never replaces a file.

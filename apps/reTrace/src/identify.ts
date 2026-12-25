@@ -6,14 +6,16 @@ import type { CopyRecord } from '@reTrace/registry';
 /**
  * - `match`: the variation is in the text, and the known context agrees on each side.
  * - `weak`: the variation is in the text, but not in its context. The phrase can occur in another place.
+ * - `ambiguous`: the variation is in its context at more than one place that the order of the other matched
+ *   points allows. The text does not show which place is the control point, so the point is not a match.
  * - `conflict`: another known text of this control point (the original or another variation) is in the context.
  * - `missing`: no known text of this control point is in its context.
  */
-export type PointState = 'match' | 'weak' | 'conflict' | 'missing';
+export type PointState = 'match' | 'weak' | 'ambiguous' | 'conflict' | 'missing';
 
 export type PointResult = { id: string; state: PointState; found?: 'original' | 'variation' };
 
-export type CopyResult = { record: CopyRecord; points: PointResult[]; matched: number; conflicts: number; weak: number; total: number };
+export type CopyResult = { record: CopyRecord; points: PointResult[]; matched: number; conflicts: number; weak: number; ambiguous?: number; total: number };
 
 export type Verdict = 'unique' | 'partial' | 'multiple' | 'contradictory' | 'none';
 
@@ -93,9 +95,12 @@ function search(text: string, phrase: string, head: readonly string[], tail: rea
 
 const inside = (inner: Span, outer: Span): boolean => inner.start >= outer.start && inner.end <= outer.end;
 
-type Known = Map<string, Set<string>>;
-
-const knownKey = (id: string, original: string): string => `${id}\u0000${original}`;
+/**
+ * The known texts of each control point identifier, from all records and all versions: the original texts
+ * and the variations. A stable identifier names one fragment, so an edit of the original text does not
+ * separate the variations of the versions. The context checks still apply to each text.
+ */
+type Known = { texts: Map<string, Set<string>>; originals: Map<string, Set<string>> };
 
 /**
  * Compare one record with one form of the suspect text. Each control point needs its own occurrence:
@@ -107,18 +112,19 @@ function analyzeRecord(text: string, record: CopyRecord, known: Known): CopyResu
     const own = normalizeText(entry.text);
     const original = normalizeText(entry.original);
     const { head, tail } = anchors(entry.before, entry.after);
-    const others = [...(known.get(knownKey(entry.id, original)) ?? []), original].filter((other) => other !== own && other !== '');
+    const originals = known.originals.get(entry.id) ?? new Set<string>();
+    const others = [...new Set([...(known.texts.get(entry.id) ?? []), ...originals, original])].filter((other) => other !== own && other !== '');
     // An own occurrence inside an occurrence of a longer known text of this point is that other text.
     const longer = others.filter((other) => other.includes(own)).flatMap((other) => inContext(text, other, head, tail));
     const spans = inContext(text, own, head, tail).filter((span) => !longer.some((outer) => inside(span, outer)));
     // Another known text in the context is a conflict. A shorter text inside an own occurrence is not.
     const conflictTexts = others.filter((other) => inContext(text, other, head, tail).some((span) => !spans.some((outer) => inside(span, outer))));
-    const conflict: PointResult['found'] = conflictTexts.length > 0 ? (conflictTexts.includes(original) ? 'original' : 'variation') : undefined;
+    const conflict: PointResult['found'] = conflictTexts.length > 0 ? (conflictTexts.some((other) => other === original || originals.has(other)) ? 'original' : 'variation') : undefined;
     return { entry, own, original, spans, conflict, elsewhere: occurrences(text, own).length > 0 };
   });
   // The largest set of control points with increasing, non-overlapping occurrences.
-  // best[c]: the smallest end position after c matched points, and the matched points.
-  let best: { end: number; chosen: number[] }[] = [{ end: 0, chosen: [] }];
+  // best[c]: the smallest end position after c matched points, the matched points, and their occurrences.
+  let best: { end: number; chosen: number[]; spans: Span[] }[] = [{ end: 0, chosen: [], spans: [] }];
   states.forEach((state, index) => {
     const next = [...best];
     for (let count = best.length - 1; count >= 0; count--) {
@@ -127,19 +133,31 @@ function analyzeRecord(text: string, record: CopyRecord, known: Known): CopyResu
       const span = state.spans.find((item) => item.start >= current.end);
       if (!span) continue;
       const known = next[count + 1];
-      if (!known || span.end < known.end) next[count + 1] = { end: span.end, chosen: [...current.chosen, index] };
+      if (!known || span.end < known.end) next[count + 1] = { end: span.end, chosen: [...current.chosen, index], spans: [...current.spans, span] };
     }
     best = next;
   });
-  const chosen = new Set(best.at(-1)?.chosen ?? []);
+  const result = best.at(-1) ?? { chosen: [], spans: [] };
+  // A matched point is ambiguous when its context agrees at more than one place between the occurrences
+  // of the previous and the next matched points. Repeated phrases at different points stay matched when
+  // the order separates them.
+  const ambiguous = new Set(
+    result.chosen.filter((index, position) => {
+      const from = result.spans[position - 1]?.end ?? 0;
+      const to = result.spans[position + 1]?.start ?? Number.POSITIVE_INFINITY;
+      return (states[index]?.spans ?? []).filter((span) => span.start >= from && span.end <= to).length > 1;
+    })
+  );
+  const chosen = new Set(result.chosen);
   const points = states.map((state, index): PointResult => {
     const id = state.entry.id;
     if (state.conflict) return { id, state: 'conflict', found: state.conflict };
+    if (ambiguous.has(index)) return { id, state: 'ambiguous' };
     if (chosen.has(index)) return { id, state: 'match' };
     return { id, state: state.elsewhere ? 'weak' : 'missing' };
   });
   const count = (state: PointState): number => points.filter((point) => point.state === state).length;
-  return { record, points, matched: count('match'), conflicts: count('conflict'), weak: count('weak'), total: points.length };
+  return { record, points, matched: count('match'), conflicts: count('conflict'), weak: count('weak'), ambiguous: count('ambiguous'), total: points.length };
 }
 
 const better = (a: CopyResult, b: CopyResult): boolean => a.matched > b.matched || (a.matched === b.matched && a.conflicts < b.conflicts);
@@ -165,15 +183,16 @@ export function identify(suspect: string, copies: readonly CopyRecord[]): Analys
   const plain = normalizeText(suspect);
   const joined = normalizeDehyphenated(suspect);
   const texts = joined === plain ? [plain] : [plain, joined];
-  // Known texts of each control point. The original text is part of the key, so a reused identifier
-  // for another fragment does not mix the texts of two different fragments.
-  const known: Known = new Map();
+  const known: Known = { texts: new Map(), originals: new Map() };
+  const add = (map: Map<string, Set<string>>, id: string, text: string): void => {
+    const set = map.get(id) ?? new Set<string>();
+    set.add(text);
+    map.set(id, set);
+  };
   for (const record of copies) {
     for (const entry of record.fingerprint) {
-      const key = knownKey(entry.id, normalizeText(entry.original));
-      const set = known.get(key) ?? new Set<string>();
-      set.add(normalizeText(entry.text));
-      known.set(key, set);
+      add(known.texts, entry.id, normalizeText(entry.text));
+      add(known.originals, entry.id, normalizeText(entry.original));
     }
   }
   // Each record is compared with one form of the text: the plain form, or the form without line-end
@@ -184,7 +203,10 @@ export function identify(suspect: string, copies: readonly CopyRecord[]): Analys
   } finally {
     searches.clear();
   }
-  const candidates = results.filter((result) => result.matched > 0).sort((a, b) => b.matched - a.matched || a.conflicts - b.conflicts || b.matched / b.total - a.matched / a.total);
+  // A record with only ambiguous points is still shown: the text has its variations, but not their places.
+  const candidates = results
+    .filter((result) => result.matched > 0 || (result.ambiguous ?? 0) > 0)
+    .sort((a, b) => b.matched - a.matched || a.conflicts - b.conflicts || b.matched / b.total - a.matched / a.total);
   if (candidates.length === 0) return { verdict: 'none', candidates: [] };
   const full = candidates.filter((result) => result.matched === result.total && result.conflicts === 0);
   if (full.length > 1) return { verdict: 'multiple', candidates };
