@@ -20,6 +20,7 @@ on:
           - reCast
           - reHistory
           - reRules
+          - reTrace
       dry_run:
         description: Build and check the archives. Do not upload artifacts.
         type: boolean

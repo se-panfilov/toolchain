@@ -1,0 +1,382 @@
+# reTrace
+
+reTrace makes individual copies of a Markdown manuscript for different recipients.
+The author marks some fragments of the text and writes approved alternative texts for them.
+Each copy gets a different combination of these texts. This combination is the fingerprint of the copy.
+A local registry keeps the fingerprint of each copy.
+When a copy is found in an unauthorized place, reTrace compares its text with the registry and shows the copy that the text agrees with.
+
+reTrace is not DRM. It does not limit reading, copying, editing, or conversion of a copy.
+It does not write or change literary text. It uses only the texts that the author gives.
+It works locally and does not use the network. The user interface uses Russian.
+
+Use [SECURITY.md](SECURITY.md) for security controls and limits.
+
+## Terms
+
+| Term                 | Meaning                                                                                    |
+| -------------------- | ------------------------------------------------------------------------------------------ |
+| Manuscript           | The source Markdown file of the work.                                                      |
+| Control point (КТ)   | A fragment of the manuscript between two reTrace markers.                                  |
+| Variation            | One permitted text of a control point: the original text or an alternative text.           |
+| Fingerprint          | The texts of all control points in one copy.                                               |
+| Copy                 | An individual Markdown file for one recipient.                                             |
+| Recipient            | The person that gets a copy: a name, an email address, an alias, or another one-line text. |
+| Registry             | The local JSON file with a record for each copy of one work.                               |
+| Reserved combination | The combination with the original text at each control point. No recipient gets it.        |
+
+## Requirements
+
+- Node.js 24.12 or later.
+- An ANSI terminal for the interactive mode.
+
+macOS is the main platform. Linux also works.
+
+## Start
+
+Run the published package:
+
+```sh
+npx tx-retrace
+npx tx-retrace generate manuscript.md --recipient "reader-17"
+npx tx-retrace identify suspicious.md
+```
+
+Run the local build from the Toolchain root:
+
+```sh
+npm ci --ignore-scripts
+npm run start --workspace tx-retrace -- --help
+npm run start --workspace tx-retrace -- status /path/to/manuscript.md --config /path/to/retrace.yml
+```
+
+## Markup
+
+Put a control point between a start marker and an end marker with the same identifier:
+
+```markdown
+He stopped at the door.
+
+<!-- retrace:ct:1:start -->She looked at him gloomily.<!-- retrace:ct:1:end -->
+```
+
+- An identifier has Latin letters, digits, `.`, `_`, or `-`. It starts with a letter or a digit. The order of identifiers is free.
+- Each identifier occurs one time in the manuscript.
+- A control point can contain one sentence, many sentences, or many paragraphs. It must contain text.
+- Nested and overlapping control points are errors.
+- Do not use an identifier again for a different fragment after you edit the work. The registry keeps the old texts with their identifiers.
+
+Put the optional notice marker where the notice must be:
+
+```markdown
+<!-- retrace:notice -->
+```
+
+Each HTML comment that starts with `retrace` is reTrace markup. An unknown or unclosed reTrace comment is an error, so that markup does not go into a copy by mistake.
+The copy has no reTrace markup. A final check stops the generation when markup remains.
+
+## Configuration
+
+The default configuration file is `retrace.yml` in the current directory. Use `--config` for another path.
+
+```yaml
+schemaVersion: 1
+
+notice: >
+  Данная копия создана эксклюзивно для {{recipient}}
+  и запрещена к распространению.
+
+controlPoints:
+  1:
+    - original: true
+    - text: 'Она вздохнула, глядя в окно.'
+    - text: 'Она скрестила руки на груди.'
+    - text: 'Она покачала головой.'
+  2:
+    - original: true
+    - text: 'На стене висела старая оленья голова.'
+    - text: 'Стену украшала пара ржавых подков.'
+```
+
+| Field              | Rule                                                                                               |
+| ------------------ | -------------------------------------------------------------------------------------------------- |
+| `schemaVersion`    | Must be `1`.                                                                                       |
+| `notice`           | Optional. `{{recipient}}` gets the recipient. Without `notice`, the notice marker is removed.      |
+| `controlPoints`    | A map from each control point identifier to its list of variations. It must agree with the markup. |
+| `- original: true` | The original text of the control point is a variation. It is optional.                             |
+| `- text: "..."`    | An alternative text. Use a YAML block scalar (`\|`) for many paragraphs.                           |
+
+The check is strict:
+
+- Unknown fields, YAML aliases, YAML tags, and repeated keys are errors.
+- The original text is not a variation unless the list has `original: true`.
+- Two texts of one control point must be different after [normalization](#normalization).
+- An alternative text must not be equal to the original text. Use `original: true` for it.
+- Texts must not contain reTrace markup, control characters, or invisible format characters.
+
+The recipient in the notice gets backslash escapes for `\`, `` ` ``, `*`, `_`, `{`, `}`, `[`, `]`, `<`, `>`, `#`, `!`, `|`, `~`, `^`, `$`, and `&`.
+Thus a recipient cannot add HTML, links, or reTrace markup to the copy. Markdown converters show the characters without the backslashes.
+
+## Commands
+
+| Command    | Result                                                                                                      |
+| ---------- | ----------------------------------------------------------------------------------------------------------- |
+| `generate` | Makes one copy for one recipient and adds its record to the registry.                                       |
+| `identify` | Compares a suspect file with the registry and shows the result.                                             |
+| `clean`    | Removes the markup and keeps the original texts. It does not use or change the registry.                    |
+| `status`   | Checks the manuscript, the configuration, and the registry. It shows the capacity. It does not write files. |
+
+Without a command in a terminal, `tx-retrace` shows a menu.
+`--help` shows all parameters. `--version` shows the program version.
+
+### generate
+
+```sh
+npx tx-retrace generate manuscript.md \
+  --config retrace.yml \
+  --registry retrace-registry.json \
+  --recipient "reader-17" \
+  --book-version 1.2.0 \
+  --output manuscript-reader-17.md
+```
+
+- In a terminal, reTrace asks for the values that the parameters do not give: the manuscript, the recipient, the book version, and the output file. Then it asks for a confirmation.
+- With `--yes`, reTrace asks no questions. The manuscript and `--recipient` are then necessary. stdout gets only the path of the copy. Messages go to stderr.
+- Without a terminal, `generate` needs `--yes`.
+- The default output file is `<manuscript>-<recipient>-<copy id>.md` next to the manuscript.
+- reTrace never replaces an existing file. The output must not be the manuscript, the configuration, or the registry.
+- A missing registry is an error, because a wrong path can start a new history and give used fingerprints again. Add `--create-registry` for the first copy. In a terminal, reTrace asks instead.
+- `--no-notice` removes the notice marker and adds no notice.
+- `--dry-run` shows the selected combination and the output path. It writes no file, does not change the registry, and reserves no combination.
+
+A second run for the same recipient makes a new copy with a new fingerprint.
+
+### identify
+
+```sh
+npx tx-retrace identify suspicious.md --registry retrace-registry.json
+```
+
+The suspect file can be Markdown or plain text, for example text extracted from EPUB, FB2, HTML, DOCX, or PDF.
+See [Identification](#identification).
+
+### clean
+
+```sh
+npx tx-retrace clean manuscript.md --output manuscript-clean.md
+```
+
+The default output is `<manuscript>-clean.md`. Use it to prepare the original edition for publication.
+`--dry-run` checks the markup and writes no file.
+
+### status
+
+```sh
+npx tx-retrace status manuscript.md --config retrace.yml --registry retrace-registry.json
+```
+
+`status` shows these values:
+
+| Value                               | Meaning                                                                                  |
+| ----------------------------------- | ---------------------------------------------------------------------------------------- |
+| Контрольных точек, вариаций         | The control points of the manuscript and the variation count of each one.                |
+| Сочетаний всего                     | `N = v1 × v2 × … × vn`, where `vi` is the variation count of control point `i`.          |
+| Зарезервировано (исходный текст)    | 1 when each control point has `original: true`, otherwise 0.                             |
+| Использовано в текущей конфигурации | Registered fingerprints that are complete combinations of the current configuration.     |
+| Недоступно из-за реестра            | Combinations that conflict with a registered fingerprint. See [Uniqueness](#uniqueness). |
+| Осталось                            | Combinations that are available for new copies.                                          |
+
+It also shows errors and warnings, for example pending records or a registry that has no control point of this manuscript.
+The exit code is 1 when an error occurs.
+
+## Capacity
+
+| Control points | Variations of each | Combinations | Personal copies |
+| -------------: | -----------------: | -----------: | --------------: |
+|              4 |                  2 |           16 |              15 |
+|              4 |                  4 |          256 |             255 |
+|              4 |                  6 |        1 296 |           1 295 |
+|              5 |                  4 |        1 024 |           1 023 |
+
+The personal copy count is one less than the combination count when each control point has `original: true`.
+reTrace has no limit on the number of control points and variations. It uses big integers for the counts.
+
+## Uniqueness
+
+The texts of the variations define a fingerprint, not their positions in the YAML file.
+Two fingerprints conflict when they have at least one common control point and the same [normalized](#normalization) text at each common control point.
+A new fingerprint must not conflict with any registered fingerprint or with the reserved combination.
+
+This rule has these results:
+
+- A new order of variations in YAML does not make them new.
+- A new book version does not free the used fingerprints. The registry is for one work and all its versions.
+- New variations increase the capacity.
+- After you add a control point, each old copy blocks all combinations that agree with it at the old control points. A new copy differs from each old copy at a control point that both copies have.
+- After you remove a control point, the old copies are compared at the remaining control points.
+- A fingerprint with a text that the configuration no longer has blocks no current combination.
+
+reTrace does not make or keep the list of all combinations. It counts the blocked combinations as a union of partial combinations.
+
+### Selection
+
+reTrace prefers a combination with the largest smallest number of different control points to the registered fingerprints and to the reserved combination.
+For 4096 combinations or less, it examines each combination one at a time. For more, it examines 64 random free combinations.
+Selection always stops: when one free combination remains, reTrace selects it. When no free combination remains, reTrace stops, writes no file, and does not change the registry. Add variations or control points to continue.
+
+## Identification
+
+reTrace normalizes the suspect text and each registered text before the comparison.
+
+### Normalization
+
+| Change                                                                    | Reason                              |
+| ------------------------------------------------------------------------- | ----------------------------------- |
+| Unicode NFKC. Composed and decomposed letters become equal.               | Unicode forms after conversion.     |
+| No-break spaces, line breaks, and runs of whitespace become one space.    | Typography and line wrapping.       |
+| All quotation marks, guillemets, and apostrophes become `"`.              | Typographic quotation marks.        |
+| All hyphens and dashes, and runs of them, become `-`.                     | Typographic dashes, `--` and `---`. |
+| The ellipsis becomes `...`.                                               | Typographic ellipsis.               |
+| Soft hyphens, zero-width characters, and the byte order mark are removed. | Invisible characters from tools.    |
+| `*`, `_`, and `\` are removed.                                            | Markdown emphasis and escapes.      |
+
+Letters, digits, other punctuation, and letter case do not change. Thus two different wordings stay different.
+For text from paged formats, reTrace also tries a second form, where a hyphen at a line end between two letters is removed.
+
+### Context
+
+The registry keeps up to 120 characters of the copy before and after each variation.
+A variation is a match only when most of its six nearest context words on each side occur near it.
+Thus an accidental occurrence of the same phrase in another place is not a match. A page number or a running head between the context and the variation is permitted.
+
+### Results
+
+| State of a control point          | Meaning                                                                                 |
+| --------------------------------- | --------------------------------------------------------------------------------------- |
+| совпадение                        | The variation of the copy is in its context.                                            |
+| текст найден вне своего контекста | The variation text is in the file, but in another place. It is not counted as a match.  |
+| другой вариант                    | The original text or a variation of another copy is in the context. This is a conflict. |
+| не найдено                        | No known text of this control point is in its context.                                  |
+
+| Result                                           | Condition                                                                        |
+| ------------------------------------------------ | -------------------------------------------------------------------------------- |
+| Найдено уникальное соответствие                  | One copy matches at all its control points with no conflict.                     |
+| Найдено частичное соответствие одному экземпляру | One copy has the most matches and no conflict, but not all control points match. |
+| Текст соответствует нескольким экземплярам       | Two or more copies have equal evidence.                                          |
+| Найдены противоречивые совпадения                | The best copy has a conflict: signs of different copies, or edited text.         |
+| Совпадений не найдено                            | No copy matches at any control point.                                            |
+
+Only the first result is an identification. A partial match, also with one candidate, is not a confirmed identification.
+The result shows that a text agrees with a registered copy. It does not show who distributed the text.
+
+## Registry
+
+The default registry is `retrace-registry.json` in the current directory. Use `--registry` for another path.
+One registry is for one work. Do not use one registry for two works.
+
+Each record has these fields:
+
+| Field         | Content                                                                                                        |
+| ------------- | -------------------------------------------------------------------------------------------------------------- |
+| `copyId`      | 8 hexadecimal digits. Unique in the registry.                                                                  |
+| `recipient`   | The recipient text.                                                                                            |
+| `createdAt`   | The generation time in UTC, ISO 8601.                                                                          |
+| `bookVersion` | The `--book-version` value or `null`. reTrace never changes or increases it.                                   |
+| `sourceHash`  | SHA-256 of the manuscript file.                                                                                |
+| `configHash`  | SHA-256 of the configuration file.                                                                             |
+| `outputHash`  | SHA-256 of the copy file.                                                                                      |
+| `output`      | The file name of the copy, without the directory.                                                              |
+| `status`      | `pending` while the copy file is not ready, then `issued`.                                                     |
+| `fingerprint` | For each control point: `id`, the variation `text`, the `original` text, and the `before` and `after` context. |
+
+The records keep the actual texts. Thus later changes of the configuration do not change the meaning of old records.
+
+Rules for the registry:
+
+- Keep the registry and make backups of it. A lost registry cannot identify copies and lets reTrace give used fingerprints again.
+- Do not edit records by hand. reTrace checks the structure before each use and stops at each problem.
+- Do not publish the registry. It contains recipient names and the positions of the control points.
+- Keep the registry out of the npm package and out of public repositories.
+
+## Book versions
+
+`--book-version` adds an optional version to the record, for example `1.2.0`.
+It has letters, digits, `.`, `+`, `_`, and `-`, up to 64 characters.
+reTrace does not read or change metadata files of the work. An external script can read the version and give it to reTrace.
+
+## Use with reBook and other pipelines
+
+reTrace and reBook are independent. reTrace does not start reBook, Pandoc, or Typst, and it does not read e-book formats.
+A pipeline can run them one after the other:
+
+```text
+manuscript.md
+  |
+  v
+tx-retrace generate      (copy for one recipient)
+  |
+  v
+manuscript-personalized.md
+  |
+  v
+tx-rebook build          (EPUB, FB2, HTML, DOCX, PDF)
+```
+
+Put the personalized file in the directory of the manuscript when the manuscript has relative image paths.
+For the original edition, run `tx-retrace clean` before the build. Pandoc keeps HTML comments in HTML and EPUB, so the markers would show the control points.
+[REBOOK_CHECK.md](REBOOK_CHECK.md) describes the compatibility check with reBook and its results.
+
+## Selection of control points
+
+- Use sentences that readers do not quote often, and that a typographic tool does not change in a significant way.
+- Make the alternative texts different in words, not only in punctuation or letter case. Normalization makes punctuation differences equal.
+- Do not put a control point in a heading, a table, a footnote, or a code block. Converters can move or change these parts.
+- Spread the control points through the work. A leaked part of the work then contains some of them.
+- More control points with fewer variations give better identification of partial text than fewer control points with many variations.
+- Keep each alternative text natural. A strange text shows a reader where a control point is.
+
+## Limits
+
+- Readers that compare their copies can find the control points and make a mixed text. reTrace then shows contradictory matches, not a recipient.
+- Edits of a control point or its context can remove the evidence. A large edit gives a partial result or no result.
+- A retelling or a translation is not identifiable.
+- The identification uses only the registry. A text without a registry record cannot be identified.
+
+## Errors and recovery
+
+Generation stops, writes no copy, and does not change the registry in these conditions:
+
+- The manuscript is not UTF-8 text, has no control points, or has invalid markup.
+- The YAML text or the configuration is not valid, or it does not agree with the markup.
+- The registry is damaged, has an unknown format, or is a symbolic link.
+- No free combination remains.
+- The output file exists, or it is the manuscript, the configuration, or the registry.
+
+Generation is one operation with these steps:
+
+1. reTrace takes the lock file `<registry>.lock`. Another generation waits up to 30 seconds.
+2. It reads the registry and selects a free combination.
+3. It writes the copy into a temporary file next to the output file.
+4. It writes the registry with a `pending` record. The registry is replaced atomically.
+5. It gives the copy its final name. This step never replaces a file.
+6. It changes the record to `issued` and removes the lock file.
+
+Recovery:
+
+| Condition                                                 | Action                                                                                              |
+| --------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| "Реестр занят другой операцией"                           | Make sure that no tx-retrace process runs. Then remove `<registry>.lock` and run the command again. |
+| A `pending` record and no copy file                       | The fingerprint stays used and is never given again. Run `generate` again to make a new copy.       |
+| A `pending` record and a copy file with the `outputHash`  | The copy is complete. The record stays `pending`, which is safe.                                    |
+| A file `.<name>.retrace-<hex>.tmp` next to an output file | An interrupted generation left it. Make sure that no tx-retrace process runs, then remove it.       |
+| A damaged registry                                        | Restore it from a backup. Do not make a new registry for a work that already has copies.            |
+
+## Development
+
+```sh
+npm run build --workspace tx-retrace
+npm test --workspace tx-retrace
+npm run typecheck --workspace tx-retrace
+```
+
+The tests use synthetic texts in temporary directories.

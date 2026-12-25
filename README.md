@@ -88,6 +88,7 @@ The CLI interface uses Russian.
 - [reCast](apps/reCast/README.md) converts a video file into an MP4 file for Chromecast and other streaming devices on macOS.
 - [reHistory](apps/reHistory/README.md) changes Git commit dates, authors, or messages, one flow per run, and makes a verifiable export.
 - [reRules](apps/reRules/README.md) copies selected GitHub repository settings from a source repository to a target repository after a preview and a confirmation.
+- [reTrace](apps/reTrace/README.md) makes individual copies of a Markdown manuscript from author-approved text variants, and finds the copy that a suspect text comes from.
 - [Agent instructions](AGENTS.md) define development and authorization rules.
 - [Workspace guide](docs/WORKSPACES.md) describes shared configuration and adding an application.
 - [WebStorm setup](docs/WEBSTORM.md) describes the editor settings for this repository.
