@@ -227,6 +227,12 @@ try {
 }
 if (import.meta.url === entry) {
   const style = terminalStyle(process.stderr);
+  // A closed pipe, for example `| head`, ends the output without a stack trace.
+  for (const stream of [process.stdout, process.stderr])
+    stream.on('error', (error: NodeJS.ErrnoException) => {
+      if (error.code !== 'EPIPE') throw error;
+      process.exitCode ??= 0;
+    });
   main().catch((error: unknown) => {
     if (error instanceof PromptCancelled) {
       process.stderr.write(`${style.muted('Отменено.')}\n`);

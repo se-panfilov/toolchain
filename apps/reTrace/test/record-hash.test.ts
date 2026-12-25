@@ -208,8 +208,8 @@ describe('generation output', () => {
     const directory = workspace(t);
     setup(directory);
     const registryPath = join(directory, 'retrace-registry.json');
-    // A legacy record with a fingerprint of control points that the test manuscript does not use.
-    const old = { ...legacy, fingerprint: [{ ...legacy.fingerprint[0]!, id: 'legacy' }] };
+    // A legacy record for control point 1 of the test manuscript, with a text that the configuration does not use.
+    const old = { ...legacy, fingerprint: [{ ...legacy.fingerprint[0]!, id: '1', original: 'She looked at him gloomily.' }] };
     writeFileSync(registryPath, serializeRegistry({ ...emptyRegistry(), copies: [old] }));
     const result = run(['generate', 'book.md', '--recipient', 'r1', '--yes'], directory);
     expect(result.status, result.stderr).toBe(0);

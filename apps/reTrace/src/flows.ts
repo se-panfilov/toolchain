@@ -192,6 +192,9 @@ export async function runGenerate(options: GenerateOptions, prompts: Asker | und
   if (noticeText !== undefined && work.manuscript.notices.length === 0)
     say('В конфигурации есть notice, но в манускрипте нет маркера <!-- retrace:notice -->. Предупреждение не добавлено.', 'warning');
 
+  checkRelated(work.manuscript, preliminary.registry);
+  for (const message of changedOriginals(work.manuscript, preliminary.registry)) say(message, 'warning');
+
   if (options.dryRun) {
     const allocator = allocatorFor(work, preliminary.registry);
     const capacity = allocator.capacity();
@@ -226,6 +229,8 @@ export async function runGenerate(options: GenerateOptions, prompts: Asker | und
   try {
     const { registry, file } = loadRegistry(registryPath);
     if (!file && registryExists) throw new Error(`Реестр удалён во время операции: ${registryPath}. Ничего не записано.`);
+    // The registry can change between the preliminary read and the lock: check it again.
+    checkRelated(work.manuscript, registry);
     const allocator = allocatorFor(work, registry);
     const capacity = allocator.capacity();
     const combination = allocator.select();
@@ -274,6 +279,9 @@ export async function runGenerate(options: GenerateOptions, prompts: Asker | und
     const temporary = writeTemporary(output, bytes, 0o644);
     const pending: Registry = { ...registry, copies: [...registry.copies, record] };
     const pendingText = serializeRegistry(pending);
+    const issuedText = serializeRegistry({ ...pending, copies: pending.copies.map((copy) => (copy.copyId === copyId ? { ...copy, status: 'issued' } : copy)) });
+    checkRegistryText(pendingText);
+    checkRegistryText(issuedText);
     try {
       if (file) replaceAtomic(registryPath, pendingText, file.hash, 'Реестр');
       else writeNew(registryPath, pendingText, 0o600, 'Реестр');
@@ -290,15 +298,26 @@ export async function runGenerate(options: GenerateOptions, prompts: Asker | und
         { cause: error }
       );
     }
-    let complete = true;
     try {
-      const issued: Registry = { ...pending, copies: pending.copies.map((copy) => (copy.copyId === copyId ? { ...copy, status: 'issued' } : copy)) };
-      replaceAtomic(registryPath, serializeRegistry(issued), sha256(pendingText), 'Реестр');
+      replaceAtomic(registryPath, issuedText, sha256(pendingText), 'Реестр');
     } catch (error) {
-      complete = false;
-      say(
-        `Экземпляр создан, но статус записи ${copyId} в реестре остался pending: ${error instanceof Error ? error.message : String(error)}. Строки с SHA-256 не выводятся: сначала проверьте экземпляр (README, «Восстановление»).`,
-        'warning'
+      // The copy exists and the pending record keeps its fingerprint used. Nothing is removed.
+      // The state of the registry is read again and is told only when it is confirmed.
+      let state: string;
+      try {
+        const now = loadRegistry(registryPath).registry.copies.find((copy) => copy.copyId === copyId);
+        state = now ? `Текущий статус записи ${copyId} в реестре: ${now.status}.` : `Записи ${copyId} в реестре сейчас нет.`;
+      } catch {
+        state = 'Текущее состояние реестра подтвердить не удалось.';
+      }
+      throw new Error(
+        [
+          `Регистрация экземпляра ${copyId} не завершена: не удалось записать статус issued (${error instanceof Error ? error.message : String(error)}).`,
+          `Файл экземпляра создан и сохранён: ${output}`,
+          `Запись ${copyId} была записана в реестр со статусом pending. Её отпечаток занят и не будет выдан повторно. ${state}`,
+          'Проверьте реестр командой status и файл по outputHash (README, «Восстановление»). Не отправляйте экземпляр, пока регистрация не подтверждена.'
+        ].join('\n'),
+        { cause: error }
       );
     }
     say('Экземпляр создан.', 'success');
@@ -311,7 +330,7 @@ export async function runGenerate(options: GenerateOptions, prompts: Asker | und
     say(`Осталось сочетаний: ${capacity.remaining - 1n}`, 'muted');
     // The block for the letter to the recipient: only after the copy and the issued record are written.
     // It goes with the other messages, so stdout of --yes keeps only the path. No colors in the block.
-    if (complete && record.recordHash) {
+    if (record.recordHash) {
       say('');
       for (const line of hashBlock(record.copyId, record.recordHash, record.outputHash)) say(line);
     }
@@ -334,10 +353,85 @@ export function hashBlock(copyId: string, recordHash: string, outputHash: string
   return [`Copy ID: ${copyId}`, `Registry entry SHA-256: ${recordHash}`, `Markdown SHA-256: ${outputHash}`];
 }
 
+// Advice for an exhausted or nearly exhausted space. A registered fingerprint blocks every combination with the
+// same texts at the common control points, so a new control point adds few combinations. A new variation of an
+// existing control point adds a full set.
+const capacityAdvice =
+  'Добавьте новые вариации к существующим КТ: каждая новая вариация сразу даёт новые сочетания. Новая КТ не гарантирует заметного роста: прежние отпечатки блокируют все сочетания, совпадающие с ними по общим КТ.';
+
 function exhausted(capacity: Capacity): Error {
   return new Error(
-    `Свободных сочетаний нет (всего ${capacity.total}, зарезервировано ${capacity.reserved}, недоступно из-за реестра ${capacity.blocked}). Файлы и реестр не изменены. Добавьте вариации в конфигурацию или новые КТ в манускрипт.`
+    `Свободных сочетаний нет (всего ${capacity.total}, зарезервировано ${capacity.reserved}, недоступно из-за реестра ${capacity.blocked}). Файлы и реестр не изменены. ${capacityAdvice}`
   );
+}
+
+/**
+ * A registry with records but without a control point identifier of the manuscript belongs to another work,
+ * or all identifiers changed. Its fingerprints would not block the new combinations, so generation stops.
+ */
+function checkRelated(manuscript: Manuscript, registry: Registry): void {
+  if (registry.copies.length === 0) return;
+  const ids = new Set(manuscript.controlPoints.map((point) => point.id));
+  if (registry.copies.some((copy) => copy.fingerprint.some((entry) => ids.has(entry.id)))) return;
+  throw new Error(
+    'У реестра и манускрипта нет общих КТ. Реестр относится к другому произведению, или идентификаторы КТ изменены. ID КТ — постоянный идентификатор смыслового фрагмента: не меняйте его между версиями. Файлы и реестр не изменены.'
+  );
+}
+
+function wordSet(text: string): Set<string> {
+  return new Set(
+    normalizeText(text)
+      .toLowerCase()
+      .split(/[^\p{L}\p{N}]+/u)
+      .filter(Boolean)
+  );
+}
+
+/**
+ * Control points whose original text has few words in common with each original text in the registry for
+ * the same identifier. An ordinary edit keeps most words. A different fragment under an old identifier does not.
+ */
+function changedOriginals(manuscript: Manuscript, registry: Registry): string[] {
+  const history = new Map<string, Map<string, string>>();
+  for (const copy of registry.copies) {
+    for (const entry of copy.fingerprint) {
+      const texts = history.get(entry.id) ?? new Map<string, string>();
+      texts.set(normalizeText(entry.original), copy.copyId);
+      history.set(entry.id, texts);
+    }
+  }
+  const messages: string[] = [];
+  for (const point of manuscript.controlPoints) {
+    const texts = history.get(point.id);
+    if (!texts || texts.has(normalizeText(point.original))) continue;
+    const current = wordSet(point.original);
+    const close = [...texts.keys()].some((text) => {
+      const old = wordSet(text);
+      const common = [...current].filter((word) => old.has(word)).length;
+      return common / Math.max(current.size, old.size, 1) >= 0.5;
+    });
+    if (!close)
+      messages.push(
+        `КТ${point.id}: исходный текст сильно отличается от записанного в реестре (экземпляр ${[...texts.values()][0] ?? '?'}). ID КТ должен обозначать тот же смысловой фрагмент; для другого фрагмента используйте новый ID.`
+      );
+  }
+  return messages;
+}
+
+/** Registered copies that the current original text of the manuscript cannot be told apart from. */
+function originalMatches(manuscript: Manuscript, registry: Registry): CopyRecord[] {
+  const original = new Map(manuscript.controlPoints.map((point) => [point.id, normalizeText(point.original)]));
+  return registry.copies.filter((copy) => conflicts(original, fingerprintOf(copy)));
+}
+
+/** Check the future registry text with the reader of the registry and the size limit before it is written. */
+function checkRegistryText(text: string): void {
+  if (Buffer.byteLength(text, 'utf8') > limits.registry) throw new Error(`Реестр превысит предельный размер ${limits.registry} байт. Файлы и реестр не изменены.`);
+  try {
+    parseRegistry(text);
+  } catch (error) {
+    throw new Error(`Новая запись не прошла проверку реестра: ${error instanceof Error ? error.message : String(error)} Файлы и реестр не изменены.`, { cause: error });
+  }
 }
 
 const stateLabels: Record<PointState, string> = {
@@ -364,6 +458,8 @@ function describeCandidate(result: CopyResult, say: Say): void {
   if (result.weak) say(`Найдено вне контекста: ${result.weak}`);
 }
 
+const pendingNote = 'Запись в состоянии pending: регистрация экземпляра не завершена, выдача экземпляра не подтверждена.';
+
 const verdictText: Record<Analysis['verdict'], string> = {
   unique: 'Найдено уникальное соответствие.',
   partial: 'Найдено частичное соответствие одному экземпляру. Данных недостаточно для надёжной идентификации.',
@@ -383,8 +479,37 @@ export async function runIdentify(options: IdentifyOptions, prompts: Asker | und
   say(`Файл: ${suspect.path}`, 'muted');
   say(`Реестр: ${registryPath} (экземпляров: ${registry.copies.length})`, 'muted');
   say('');
+  // An exact copy: the SHA-256 of the file bytes equals the outputHash of a record. Legacy records have it too.
+  const exact = registry.copies.filter((copy) => copy.outputHash === suspect.hash);
+  if (exact.length) {
+    say(
+      exact.length === 1
+        ? 'Файл побайтово совпадает с зарегистрированным экземпляром (SHA-256).'
+        : `Файл побайтово совпадает с несколькими записями реестра (${exact.length}). Одна запись не выбирается.`,
+      exact.length === 1 && exact[0]?.status === 'issued' ? 'success' : 'warning'
+    );
+    say('');
+    for (const record of exact) {
+      say(`Экземпляр: ${record.copyId} (${record.status})`, 'strong');
+      say(`Получатель: ${record.recipient}`);
+      say(`Версия произведения: ${record.bookVersion ?? 'не указана'}`);
+      say(`Создан: ${record.createdAt}`, 'muted');
+      if (record.status === 'pending') say(pendingNote, 'warning');
+      say('');
+    }
+    say('Совпадение файла показывает только, что это файл зарегистрированного экземпляра. Он не устанавливает, кто его распространил.', 'muted');
+    const candidates = exact.map((record): CopyResult => ({ record, points: [], matched: record.fingerprint.length, conflicts: 0, weak: 0, total: record.fingerprint.length }));
+    return { verdict: exact.length === 1 ? 'unique' : 'multiple', candidates, exact: true };
+  }
   const analysis = identify(suspect.text, registry.copies);
   say(verdictText[analysis.verdict], analysis.verdict === 'unique' ? 'success' : 'warning');
+  if (analysis.verdict === 'unique' && analysis.candidates[0]?.record.status === 'pending') say(pendingNote, 'warning');
+  const first = analysis.candidates[0];
+  if (analysis.verdict === 'contradictory' && first && first.matched === first.total && first.conflicts === 0)
+    say(
+      `Экземпляр ${first.record.copyId} совпадает во всех своих КТ, но в тексте есть вариации других экземпляров в КТ, которых у него нет. Текст может быть собран из разных экземпляров или версий.`,
+      'warning'
+    );
   say('');
   const shown = analysis.verdict === 'unique' ? analysis.candidates.filter((result) => result.matched === result.total && result.conflicts === 0) : analysis.candidates.slice(0, 5);
   shown.forEach((result, index) => {
@@ -481,7 +606,7 @@ export async function runStatus(options: StatusOptions, prompts: Asker | undefin
         say(`Использовано в текущей конфигурации: ${capacity.used}`);
         say(`Недоступно из-за реестра: ${capacity.blocked}`);
         say(`Осталось: ${capacity.remaining}`, capacity.remaining > 0n ? 'success' : 'error');
-        if (capacity.remaining === 0n) warnings.push('Свободных сочетаний нет. Добавьте вариации или новые КТ.');
+        if (capacity.remaining === 0n) warnings.push(`Свободных сочетаний нет. ${capacityAdvice}`);
         const originals = new Set(manuscript.controlPoints.map((point) => `${point.id}\u0000${normalizeText(point.original)}`));
         const related = registry.copies.some((copy) => copy.fingerprint.some((entry) => originals.has(`${entry.id}\u0000${normalizeText(entry.original)}`)));
         if (registry.copies.length > 0 && !related) warnings.push('Ни одна запись реестра не совпадает с КТ манускрипта по исходному тексту. Проверьте, что реестр относится к этому произведению.');
@@ -508,6 +633,15 @@ export async function runStatus(options: StatusOptions, prompts: Asker | undefin
         }
       }
     }
+  }
+  if (manuscript && registry) {
+    warnings.push(...changedOriginals(manuscript, registry));
+    // A later version can use an earlier variation as its original text. A copy without changes then looks like
+    // that earlier copy. The registry and the text do not change: this is only a warning.
+    for (const copy of originalMatches(manuscript, registry))
+      warnings.push(
+        `исходный текст манускрипта неразличим по общим КТ с отпечатком экземпляра ${copy.copyId} (версия ${copy.bookVersion ?? 'не указана'}). Текст без изменений КТ будет определяться как этот экземпляр. Измените вариации или исходный текст этих КТ.`
+      );
   }
   if (warnings.length) {
     say('');

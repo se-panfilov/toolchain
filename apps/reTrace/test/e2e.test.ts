@@ -15,6 +15,13 @@ function outputOf(directory: string, result: { stdout: string }): string {
   return readFileSync(path, 'utf8');
 }
 
+/** A copy of the file with other bytes and the same text, so that identify analyzes the text, not the file hash. */
+function asText(directory: string, path: string): string {
+  const target = join(directory, 'suspect-text.md');
+  writeFileSync(target, `${readFileSync(path, 'utf8')}\n`);
+  return target;
+}
+
 function remaining(directory: string): number {
   const result = run(['status', 'book.md'], directory);
   const match = /Осталось: (\d+)/.exec(result.stdout);
@@ -105,7 +112,7 @@ test('E2E-03, E2E-04, E2E-05 all combinations, no repeats, then exhaustion witho
   const exhausted = generate(directory, 'one-more');
   expect(exhausted.status).toBe(1);
   expect(exhausted.stderr).toContain('Свободных сочетаний нет');
-  expect(exhausted.stderr).toContain('Добавьте вариации');
+  expect(exhausted.stderr).toContain('Добавьте новые вариации');
   expect(snapshot(directory)).toEqual(before);
 });
 
@@ -151,7 +158,7 @@ test('E2E-09 identify finds the correct registry record', (t) => {
   const results = ['r1', 'r2', 'r3'].map((name) => generate(directory, name, ['--book-version', '1.2.0']));
   const target = results[1]?.stdout.trim() ?? '';
   const copy = readRegistry(directory).copies[1];
-  const result = run(['identify', target], directory);
+  const result = run(['identify', asText(directory, target)], directory);
   expect(result.status).toBe(0);
   expect(result.stdout).toContain('Найдено уникальное соответствие.');
   expect(result.stdout).toContain(`Экземпляр: ${copy?.copyId ?? ''}`);
@@ -377,7 +384,7 @@ test('E2E-21 old fingerprints stay identifiable after the variations change', (t
   const changed = fourPoints.map((point) => ({ ...point, texts: [...point.texts.filter((text) => !used.some((entry) => entry.text === text)), `A new sentence for point ${point.id}.`] }));
   writeFileSync(join(directory, 'retrace.yml'), configText(changed));
   expect(generate(directory, 'late-reader').status).toBe(0);
-  const result = run(['identify', first], directory);
+  const result = run(['identify', asText(directory, first)], directory);
   expect(result.stdout).toContain('Найдено уникальное соответствие.');
   expect(result.stdout).toContain('Получатель: early-reader');
 });

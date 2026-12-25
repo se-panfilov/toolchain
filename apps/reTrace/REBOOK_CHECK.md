@@ -12,9 +12,12 @@ reTrace does not depend on reBook. The check uses both programs one after the ot
 5. Extract plain text from each result:
    - EPUB, DOCX, HTML, FB2: `pandoc FILE -t plain`.
    - PDF: `pdftotext FILE` and `pdftotext -layout FILE`.
+   - FB2, a second form: the file with all XML tags removed.
 6. Run `tx-retrace identify` for each extracted text with the registry from step 3.
 
-The same procedure was then done with the build script of a real book project. That project uses reBook and its own Typst layout. Three control points were added to a temporary copy of its manuscript. See the results below.
+The same procedure was then done with the build script of a real book project. That project uses reBook and its own Typst layout. Three control points were added to a temporary copy of its manuscript. Its registry already had records of reTrace 0.1.0 (without a record hash) and 0.2.0. See the results below.
+
+The check was done again for version 1.0.0, after the changes of identification. The results below are of that run.
 
 ## Tools
 
@@ -25,21 +28,24 @@ The same procedure was then done with the build script of a real book project. T
 | Typst     | 0.15.1              |
 | pdftotext | Poppler 24.02.0     |
 | reBook    | 2.5.0 (local build) |
-| reTrace   | 0.1.0 (local build) |
+| reTrace   | 1.0.0 (local build) |
 
 The check ran on Linux. It did not run on macOS. EPUBCheck was not installed, so reBook skipped the EPUB check.
 
 ## Results
 
-| Format | Synthetic manuscript, 3 copies | Book project, 1 copy              |
-| ------ | ------------------------------ | --------------------------------- |
-| EPUB   | 3 of 3 unique, correct copy    | unique, correct copy              |
-| DOCX   | 3 of 3 unique, correct copy    | unique, correct copy              |
-| HTML   | 3 of 3 unique, correct copy    | unique, correct copy              |
-| FB2    | 3 of 3 unique, correct copy    | unique, correct copy (see note 1) |
-| PDF    | 3 of 3 unique, correct copy    | unique, correct copy (see note 2) |
+| Format                   | Synthetic manuscript, 3 copies | Book project, 1 copy                 |
+| ------------------------ | ------------------------------ | ------------------------------------ |
+| EPUB                     | 3 of 3 unique, 4 of 4, correct | unique, 3 of 3, correct              |
+| DOCX                     | 3 of 3 unique, 4 of 4, correct | unique, 3 of 3, correct              |
+| HTML                     | 3 of 3 unique, 4 of 4, correct | unique, 3 of 3, correct              |
+| FB2, Pandoc reader       | 3 of 3 unique, 4 of 4, correct | not checked                          |
+| FB2, XML tags removed    | 3 of 3 unique, 4 of 4, correct | unique, 3 of 3, correct (see note 1) |
+| PDF, `pdftotext -layout` | 3 of 3 unique, 4 of 4, correct | not checked                          |
+| PDF, `pdftotext`         | 3 of 3 unique, 4 of 4, correct | unique, 3 of 3, correct (see note 2) |
+| Markdown copy            | not checked                    | exact SHA-256 match, correct         |
 
-All selected variations were present in each format after Typograf processing.
+All selected variations were present in each format after Typograf processing: each result had all control points matched and no conflict.
 The notice showed the recipient text without backslashes in each format.
 
 Notes:
