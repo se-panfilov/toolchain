@@ -753,31 +753,24 @@ test.skipIf(!pdfPandoc || process.platform === 'win32')('PDF markup uses the bui
   expect(markup.match(/#pagebreak\(weak: true\)/g)?.length).toBeGreaterThanOrEqual(4);
 });
 
-test.skipIf(!pdfPandoc || process.platform === 'win32')('a personal notice at the start stays on the PDF title page after the beta notice', (t) => {
+test.skipIf(!pandoc)('a scene break before the book text or next to a book page after an empty block is removed', (t) => {
   const directory = workspace(t);
-  const { bin } = fakeTypst(directory);
-  writeFileSync(join(directory, 'book.md'), '::: {.personal-notice}\nCopy for one reader.\n:::\n\n# Chapter\n\nText.\n');
   writeFileSync(join(directory, 'metadata.yaml'), plainMetadata);
-  const built = run(['build', 'book.md', '--yes', '--formats', 'pdf', '--typograf-profile', 'literary-markdown'], directory, { PATH: `${bin}:${process.env.PATH ?? ''}` });
-  expect(built.status).toBe(0);
-  const markup = readFileSync(join(directory, 'build', 'Sample - beta - 1_0_0.pdf'), 'utf8');
-  const notice = markup.indexOf('Copy for one reader.');
-  expect(markup.indexOf('Please do not distribute.')).toBeLessThan(notice);
-  expect(notice).toBeLessThan(markup.indexOf('#pagebreak(weak: true)'));
-});
-
-test.skipIf(!pandoc)('an empty personal notice is not written, and a filled one follows the beta notice', (t) => {
-  const directory = workspace(t);
-  writeFileSync(join(directory, 'book.md'), '::: {.personal-notice}\n:::\n\n# Chapter\n\nText.\n');
-  writeFileSync(join(directory, 'metadata.yaml'), plainMetadata);
-  expect(run(['build', 'book.md', '--yes', '--formats', 'html', '--typograf-profile', 'literary-markdown'], directory).status).toBe(0);
-  expect(readFileSync(join(directory, 'build', 'Sample - beta - 1_0_0.html'), 'utf8')).not.toContain('class="personal-notice"');
-
-  writeFileSync(join(directory, 'book.md'), '::: {.personal-notice}\nCopy for one reader.\n:::\n\n# Chapter\n\nText.\n');
+  const variants = [
+    // An empty block between the scene break and the book page, as a build tool leaves after it removes a marker.
+    'Opening text.\n\n\\*\\*\\*\n\n::: {.notice}\n<!-- marker -->\n:::\n\n::: {.book-page}\n# Title\n:::\n\nText.\n',
+    // A scene break at the start of the book, before a filled block.
+    '\\*\\*\\*\n\n::: {.notice}\nCopy for one reader.\n:::\n\nText.\n'
+  ];
+  for (const book of variants) {
+    writeFileSync(join(directory, 'book.md'), book);
+    expect(run(['build', 'book.md', '--yes', '--formats', 'html', '--overwrite', '--typograf-profile', 'literary-markdown'], directory).status).toBe(0);
+    expect(readFileSync(join(directory, 'build', 'Sample - beta - 1_0_0.html'), 'utf8')).not.toContain('class="scene-break"');
+  }
+  // A scene break between two scenes stays.
+  writeFileSync(join(directory, 'book.md'), 'First scene.\n\n\\*\\*\\*\n\nSecond scene.\n');
   expect(run(['build', 'book.md', '--yes', '--formats', 'html', '--overwrite', '--typograf-profile', 'literary-markdown'], directory).status).toBe(0);
-  const html = readFileSync(join(directory, 'build', 'Sample - beta - 1_0_0.html'), 'utf8');
-  expect(html).toContain('class="personal-notice"');
-  expect(html.indexOf('Please do not distribute.')).toBeLessThan(html.indexOf('Copy for one reader.'));
+  expect(readFileSync(join(directory, 'build', 'Sample - beta - 1_0_0.html'), 'utf8')).toContain('class="scene-break"');
 });
 
 test.skipIf(!pdfPandoc || !typst || process.platform === 'win32')('typst compiles the built-in PDF layout', (t) => {

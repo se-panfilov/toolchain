@@ -343,23 +343,14 @@ The Lua filter supports these Markdown blocks:
 | `# ❦ {.interlude-title}`         | An interlude title. The EPUB table of contents adds a hidden `Interlude N`. |
 | `::: {.book-page}` … `:::`       | A separate book page, such as the title page of a part.                     |
 | `::: {.story}` … `:::`           | A flashback block, usually with a quote inside. It gets a line on the left. |
-| `::: {.personal-notice}` … `:::` | A notice for one recipient, for example from tx-retrace. See below.         |
 
 The paragraph after a scene break or a title has no first-line indent.
 In DOCX and PDF, a quote inside a flashback block becomes plain paragraphs of the block.
 In DOCX, these paragraphs get the `Flashback Single`, `Flashback First`, `Flashback Middle`, and `Flashback Last` styles.
 The first paragraph of a book page gets `Book Page`, and a later paragraph gets `Book Page Text`.
 The paragraph after a flashback block gets `First Paragraph`.
-A scene break next to a level 1 heading or a book page is removed.
-
-A personal notice at the start of the manuscript stays on the title page of the PDF, after the beta notice. In other formats it comes after the beta notice. An empty personal notice is not written: for example, when a usual build removes a tx-retrace notice marker from it.
-
-```markdown
-::: {.personal-notice}
-<!-- retrace:notice -->
-
-:::
-```
+A scene break next to a level 1 heading or a book page is removed. A scene break before the text of the book is removed too.
+A block without visible content, such as `::: {.notice}` with only an HTML comment inside, does not separate a scene break from a heading or a book page.
 
 ```markdown
 ::: {.book-page}
