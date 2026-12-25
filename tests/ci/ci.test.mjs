@@ -85,6 +85,20 @@ test('release publication waits for a successful secret scan', () => {
   assert.match(readFileSync(join(root, '.github/workflows/secrets.yml'), 'utf8'), /\n {2}workflow_call:\n/);
 });
 
+test('release publication requires build and secrets, and skips tests only by skip_tests', () => {
+  const release = readFileSync(join(root, '.github/workflows/release.yml'), 'utf8');
+  assert.match(release, /\n {6}skip_tests:\n {8}description: .+\n {8}type: boolean\n {8}required: true\n {8}default: false\n/);
+  assert.match(release, /\n {6}dry_run:\n {8}description: .+\n {8}type: boolean\n {8}required: true\n {8}default: false\n/);
+  assert.match(release, /\n {2}test:\n {4}needs: plan\n {4}if: needs\.plan\.outputs\.count != '0' && inputs\.skip_tests != true\n/);
+  for (const job of ['publish-dry-run', 'publish']) {
+    const body = release.split(`\n  ${job}:\n`)[1]?.split(/\n {2}\S/)[0] ?? '';
+    for (const need of ['plan', 'build', 'secrets']) assert.ok(body.includes(`needs.${need}.result == 'success'`), `${job} ${need}`);
+    assert.ok(body.includes("(needs.test.result == 'success' || (needs.test.result == 'skipped' && inputs.skip_tests == true))"), job);
+  }
+  const githubRelease = release.split('\n  github-release:\n')[1] ?? '';
+  assert.ok(githubRelease.includes("needs.publish.result == 'success'"));
+});
+
 test('workflow choice parsing rejects flow lists and missing inputs', () => {
   assert.throws(() => workflowChoices('on:\n  push:\n'), /workflow_dispatch/);
   assert.throws(() => workflowChoices('on:\n  workflow_dispatch:\n    inputs:\n      app:\n        type: string\n'), /choice/);

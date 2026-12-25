@@ -22,17 +22,20 @@ The separate [CodeQL workflow](../.github/workflows/codeql.yml) does static secu
 3. Click **Run workflow**.
 4. Select the branch.
 5. Select the application in `app`. Select `all` for all applications.
-6. Set `dry_run`.
+6. Set `dry_run`. For Release, also set `skip_tests`.
 7. Click **Run workflow**.
 
 Only users with write access to the repository can start a workflow manually.
 
 ## Inputs
 
-| Input     | Values                                  | Default                                          |
-| --------- | --------------------------------------- | ------------------------------------------------ |
-| `app`     | `all` or a directory name from `apps/`. | `all`                                            |
-| `dry_run` | `true` or `false`.                      | `false` for Tests and Build. `true` for Release. |
+| Input        | Values                                  | Default |
+| ------------ | --------------------------------------- | ------- |
+| `app`        | `all` or a directory name from `apps/`. | `all`   |
+| `dry_run`    | `true` or `false`.                      | `false` |
+| `skip_tests` | `true` or `false`. Release only.        | `false` |
+
+Release with the default values publishes to npm. Set `dry_run` to `true` for a check without publication.
 
 Pushes to `master` start Tests with `app=all` and `dry_run=false`.
 Pull requests start Tests with `dry_run=false` and test only the changed applications. See [Tests on pull requests](#tests-on-pull-requests).
@@ -86,7 +89,8 @@ The Release workflow does these steps:
 2. It asks the npm registry for that exact version. Published versions are skipped.
 3. If no version remains, the workflow stops after `plan`.
 4. The Tests, Build, and Secrets workflows run. Tests and Build use the selected `app`.
-5. If Tests, Build, or Secrets does not succeed, publication does not start.
+   If `skip_tests` is `true`, Tests does not run. Build and Secrets always run.
+5. If Build, Secrets, or a started Tests run does not succeed, publication does not start.
 6. The `publish` job downloads the archive from Build and checks it again.
 7. It publishes that archive with `npm publish --provenance --ignore-scripts`.
 8. The `github-release` job creates the tag `<package>@<version>` on the tested commit.
@@ -163,6 +167,7 @@ Limits:
 - The locked development dependencies run in the test and build jobs and are trusted. They can change the built archive. The `min-release-age` setting in `.npmrc` delays new dependency versions.
 - The tag check runs after publication. If a tag with the same name points to a different commit, `github-release` stops after npm publication.
 - Users with write access can start Release. Use the environment protection rules to add an approval step.
+- `skip_tests=true` removes the application tests and the repository checks (formatting, lint, configuration, and workflow checks) from Release. Build still does the type check, the archive checks, and the archive bin run. Use it only for a commit that passed Tests before.
 
 ### Manual version pins
 
