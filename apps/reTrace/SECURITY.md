@@ -62,6 +62,8 @@ This check finds a change by a program that ignores the lock. It cannot stop suc
 - A user can delete or edit the registry. A new registry for a work with copies can give used fingerprints again. reTrace asks for `--create-registry` or a confirmation, but cannot detect the history of a deleted registry.
 - JSON with repeated keys is accepted by `JSON.parse`, which keeps the last value. The later checks apply to that value.
 - Identification is statistical evidence. Collusion of recipients, edits, and retellings can remove it. reTrace reports insufficient data instead of a recipient in these conditions.
+- `recordHash` finds accidental and unauthorized changes of a record only when the stored value is compared with a value kept elsewhere, for example in the letter to the recipient. A person who can write the registry can change a record and calculate a new hash. The hash is not a signature and has no time stamp.
+- `Markdown SHA-256` is the hash of the Markdown copy. Files that other tools make from it have other hashes.
 - The registry contains personal data of recipients. Its protection is the responsibility of the user. reTrace sets mode 0600 only for a new registry.
 - On Windows, `O_NOFOLLOW` is not available. reTrace then uses only the `lstat` check for links, which has a small time window. macOS and Linux are the tested platforms.
 - On Windows, the `0600` mode has no effect. The registry, the copies, and the temporary files get the access list of their directory. Keep them in a directory that only the owner can read.

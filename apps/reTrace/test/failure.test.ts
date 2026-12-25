@@ -21,6 +21,8 @@ vi.mock('@reTrace/files', async (original) => {
     },
     replaceAtomic: (target: string, data: string, expectedHash: string, label: string) => {
       if (failure.step === 'registry') throw new actual.FileError('simulated registry failure');
+      // The second registry write sets the status to issued. The text then has no pending record.
+      if (failure.step === 'issued' && !data.includes('"status": "pending"')) throw new actual.FileError('simulated status failure');
       actual.replaceAtomic(target, data, expectedHash, label);
     }
   };
@@ -88,4 +90,30 @@ test('E2E-20 a held lock stops the generation with a recovery message', async (t
   await expect(acquireLock(registry, 100)).rejects.toThrow('удалите файл блокировки вручную');
   // The lock file of another process stays in place.
   expect(readFileSync(`${registry}.lock`, 'utf8')).toContain('another-host');
+});
+
+test('a failed generation shows no hash block', async (t) => {
+  const directory = workspace(t);
+  setup(directory);
+  // The first copy makes the registry. The failures are in the next runs, which replace it.
+  await runGenerate(options(directory, 'r0'), undefined, quiet, quiet);
+  for (const step of ['registry', 'publish']) {
+    const lines: string[] = [];
+    failure.step = step;
+    await expect(runGenerate(options(directory, `r-${step}`), undefined, (text) => lines.push(text), quiet)).rejects.toThrow();
+    expect(lines.filter((line) => /^(Copy ID|Registry entry SHA-256|Markdown SHA-256): /.test(line))).toEqual([]);
+  }
+});
+
+test('a copy with a record left pending shows no hash block', async (t) => {
+  const directory = workspace(t);
+  setup(directory);
+  await runGenerate(options(directory, 'r0'), undefined, quiet, quiet);
+  const lines: string[] = [];
+  failure.step = 'issued';
+  const output = await runGenerate(options(directory, 'r1'), undefined, (text) => lines.push(text), quiet);
+  expect(output && existsSync(output)).toBe(true);
+  expect(readRegistry(directory).copies[1]?.status).toBe('pending');
+  expect(lines.some((line) => line.includes('остался pending'))).toBe(true);
+  expect(lines.filter((line) => /^(Copy ID|Registry entry SHA-256|Markdown SHA-256): /.test(line))).toEqual([]);
 });

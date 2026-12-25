@@ -1,9 +1,13 @@
 // The registry: a local JSON file with one record for each copy of one work.
+import { createHash } from 'node:crypto';
+
 import { controlPointIdPattern } from '@reTrace/markup';
 import { normalizeText } from '@reTrace/normalize';
 
 export const registryFormat = 'tx-retrace-registry';
 export const registrySchemaVersion = 1;
+/** The version of the record hash format. See `recordHashOf`. */
+export const recordHashVersion = 1;
 
 /** The fingerprint entry of one control point. The texts are kept as they were at generation. */
 export type FingerprintEntry = {
@@ -34,6 +38,10 @@ export type CopyRecord = {
   /** `pending` until the copy file exists. A pending fingerprint is never given again. */
   status: CopyStatus;
   fingerprint: FingerprintEntry[];
+  /** The record hash format. A record of an earlier version of the application has no hash. */
+  recordHashVersion?: typeof recordHashVersion;
+  /** SHA-256 of the record. See `recordHashOf`. */
+  recordHash?: string;
 };
 
 export type Registry = { format: typeof registryFormat; schemaVersion: typeof registrySchemaVersion; copies: CopyRecord[] };
@@ -47,15 +55,54 @@ const hashPattern = /^[0-9a-f]{64}$/;
 const isoUtc = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/;
 const forbidden = /[\p{Cc}\p{Cf}\u2028\u2029]/u;
 const recordKeys = ['copyId', 'recipient', 'createdAt', 'bookVersion', 'sourceHash', 'configHash', 'outputHash', 'output', 'status', 'fingerprint'];
+const hashKeys = ['recordHashVersion', 'recordHash'];
 const entryKeys = ['id', 'text', 'original', 'before', 'after'];
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
-function exactKeys(value: Record<string, unknown>, keys: readonly string[], where: string): void {
-  for (const key of Object.keys(value)) if (!keys.includes(key)) throw new RegistryError(`${where}: неизвестное поле ${key}.`);
+function exactKeys(value: Record<string, unknown>, keys: readonly string[], where: string, optional: readonly string[] = []): void {
+  for (const key of Object.keys(value)) if (!keys.includes(key) && !optional.includes(key)) throw new RegistryError(`${where}: неизвестное поле ${key}.`);
   for (const key of keys) if (!Object.hasOwn(value, key)) throw new RegistryError(`${where}: нет поля ${key}.`);
+}
+
+/**
+ * Canonical JSON of a value from a parsed registry: UTF-8 text without whitespace between tokens,
+ * object keys sorted by UTF-16 code units, arrays in their order, strings escaped as `JSON.stringify` does.
+ * For values of strings, `null`, safe integers, arrays, and objects, this is the JSON Canonicalization
+ * Scheme (RFC 8785). The strings are not normalized or changed.
+ */
+export function canonicalJson(value: unknown): string {
+  if (value === null || typeof value === 'string') return JSON.stringify(value);
+  if (typeof value === 'number') {
+    if (!Number.isSafeInteger(value)) throw new RegistryError('Хеш записи: допустимы только целые числа.');
+    return JSON.stringify(value);
+  }
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
+  if (isObject(value)) {
+    const keys = Object.keys(value).sort();
+    return `{${keys.map((key) => `${JSON.stringify(key)}:${canonicalJson(value[key])}`).join(',')}}`;
+  }
+  throw new RegistryError('Хеш записи: недопустимый тип значения.');
+}
+
+/**
+ * Record hash, format 1: SHA-256 (lowercase hexadecimal) of the UTF-8 bytes of `canonicalJson` of the record
+ * without the fields `recordHash` and `status`. `status` changes from `pending` to `issued` after the hash is
+ * written. All other fields go into the hash, `recordHashVersion` and `outputHash` included.
+ */
+export function recordHashOf(record: CopyRecord | Record<string, unknown>): string {
+  if (record.recordHashVersion !== recordHashVersion) throw new RegistryError(`Неподдерживаемая версия хеша записи: ${String(record.recordHashVersion)}.`);
+  const content = Object.fromEntries(Object.entries(record).filter(([key]) => key !== 'recordHash' && key !== 'status'));
+  return createHash('sha256').update(canonicalJson(content), 'utf8').digest('hex');
+}
+
+/** Add the record hash to a new record. */
+export function withRecordHash(record: CopyRecord): CopyRecord {
+  if (record.recordHash !== undefined) throw new RegistryError('Внутренняя ошибка: у записи уже есть хеш.');
+  const versioned: CopyRecord = { ...record, recordHashVersion };
+  return { ...versioned, recordHash: recordHashOf(versioned) };
 }
 
 function text(value: unknown, where: string, options: { empty?: boolean; singleLine?: boolean } = {}): string {
@@ -104,7 +151,7 @@ export function parseRegistry(source: string): Registry {
   const copies = (data.copies as unknown[]).map((value, index): CopyRecord => {
     const where = `Реестр, запись ${index + 1}`;
     if (!isObject(value)) throw new RegistryError(`${where}: ожидается объект.`);
-    exactKeys(value, recordKeys, where);
+    exactKeys(value, recordKeys, where, hashKeys);
     const copyId = text(value.copyId, `${where}, copyId`);
     if (!copyIdPattern.test(copyId)) throw new RegistryError(`${where}: некорректный copyId.`);
     if (ids.has(copyId)) throw new RegistryError(`${where}: copyId ${copyId} повторяется.`);
@@ -141,7 +188,20 @@ export function parseRegistry(source: string): Registry {
       };
     });
     const [sourceHash = '', configHash = '', outputHash = ''] = hashes;
-    return { copyId, recipient, createdAt, bookVersion, sourceHash, configHash, outputHash, output, status: value.status, fingerprint };
+    const parsed: CopyRecord = { copyId, recipient, createdAt, bookVersion, sourceHash, configHash, outputHash, output, status: value.status, fingerprint };
+    const hashed = hashKeys.filter((key) => Object.hasOwn(value, key)).length;
+    // A record of an earlier version has neither field. It stays as it is: no hash is added to it.
+    if (hashed === 0) return parsed;
+    if (hashed === 1) throw new RegistryError(`${where}: поля recordHashVersion и recordHash указываются только вместе.`);
+    if (value.recordHashVersion !== recordHashVersion)
+      throw new RegistryError(`${where}: неподдерживаемая версия хеша записи ${String(value.recordHashVersion)}. Поддерживается ${recordHashVersion}.`);
+    const recordHash = text(value.recordHash, `${where}, recordHash`);
+    if (!hashPattern.test(recordHash)) throw new RegistryError(`${where}: recordHash должен быть SHA-256 в шестнадцатеричном виде.`);
+    // The hash is calculated from the parsed values. An unknown field was rejected above.
+    const record: CopyRecord = { ...parsed, recordHashVersion, recordHash };
+    if (recordHashOf(record) !== recordHash)
+      throw new RegistryError(`${where} (${copyId}): хеш записи не совпадает с её содержимым. Запись изменена после генерации. Реестр не изменён, сравните его с резервной копией.`);
+    return record;
   });
   return { format: registryFormat, schemaVersion: registrySchemaVersion, copies };
 }
