@@ -29,6 +29,9 @@ Node.js 24.12+. Работает локально, без сети.
   --output ПУТЬ          Выходной файл .md (по умолчанию рядом с манускриптом).
   --no-notice            Не добавлять предупреждение, удалить его маркер.
   --create-registry      Создать реестр, если его нет.
+  --allow-disjoint-control-points
+                         Разрешить набор КТ без общих ID с реестром: начало
+                         нового набора после переработки произведения.
   --dry-run              Показать план без записи файлов и реестра.
   -y, --yes              Без вопросов. Нужны ФАЙЛ и --recipient.
 
@@ -80,14 +83,26 @@ const valueOptions: Record<CommandName, Record<string, string>> = {
   status: { '--config': 'config', '--registry': 'registry' }
 };
 const flagOptions: Record<CommandName, Record<string, string>> = {
-  generate: { '--no-notice': 'noNotice', '--create-registry': 'createRegistry', '--dry-run': 'dryRun', '--yes': 'yes' },
+  generate: { '--no-notice': 'noNotice', '--create-registry': 'createRegistry', '--allow-disjoint-control-points': 'allowDisjoint', '--dry-run': 'dryRun', '--yes': 'yes' },
   identify: {},
   clean: { '--dry-run': 'dryRun', '--yes': 'yes' },
   status: {}
 };
 
 export function emptyGenerate(): GenerateOptions {
-  return { input: undefined, config: undefined, registry: undefined, recipient: undefined, bookVersion: undefined, output: undefined, notice: true, createRegistry: false, dryRun: false, yes: false };
+  return {
+    input: undefined,
+    config: undefined,
+    registry: undefined,
+    recipient: undefined,
+    bookVersion: undefined,
+    output: undefined,
+    notice: true,
+    createRegistry: false,
+    allowDisjoint: false,
+    dryRun: false,
+    yes: false
+  };
 }
 
 /**
@@ -148,6 +163,7 @@ export function parseArguments(args: readonly string[]): Command {
       output: values.output,
       notice: !flags.has('noNotice'),
       createRegistry: flags.has('createRegistry'),
+      allowDisjoint: flags.has('allowDisjoint'),
       dryRun: flags.has('dryRun'),
       yes: flags.has('yes')
     };

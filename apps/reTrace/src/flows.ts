@@ -41,6 +41,8 @@ export type GenerateOptions = {
   output: string | undefined;
   notice: boolean;
   createRegistry: boolean;
+  /** Permit a set of control points that has no identifier in common with the registry records. */
+  allowDisjoint: boolean;
   dryRun: boolean;
   yes: boolean;
 };
@@ -192,7 +194,7 @@ export async function runGenerate(options: GenerateOptions, prompts: Asker | und
   if (noticeText !== undefined && work.manuscript.notices.length === 0)
     say('В конфигурации есть notice, но в манускрипте нет маркера <!-- retrace:notice -->. Предупреждение не добавлено.', 'warning');
 
-  checkRelated(work.manuscript, preliminary.registry);
+  if (!checkRelated(work.manuscript, preliminary.registry, options.allowDisjoint)) say(disjointWarning, 'warning');
   for (const message of changedOriginals(work.manuscript, preliminary.registry)) say(message, 'warning');
 
   if (options.dryRun) {
@@ -230,7 +232,8 @@ export async function runGenerate(options: GenerateOptions, prompts: Asker | und
     const { registry, file } = loadRegistry(registryPath);
     if (!file && registryExists) throw new Error(`Реестр удалён во время операции: ${registryPath}. Ничего не записано.`);
     // The registry can change between the preliminary read and the lock: check it again.
-    checkRelated(work.manuscript, registry);
+    // The warning is shown again only when the result changed after the preliminary read.
+    if (!checkRelated(work.manuscript, registry, options.allowDisjoint) && checkRelated(work.manuscript, preliminary.registry, true)) say(disjointWarning, 'warning');
     const allocator = allocatorFor(work, registry);
     const capacity = allocator.capacity();
     const combination = allocator.select();
@@ -367,16 +370,26 @@ function exhausted(capacity: Capacity): Error {
   );
 }
 
+/** True when the registry is empty or a record has a control point identifier of the manuscript. */
+function sharesIds(manuscript: Manuscript, registry: Registry): boolean {
+  if (registry.copies.length === 0) return true;
+  const ids = new Set(manuscript.controlPoints.map((point) => point.id));
+  return registry.copies.some((copy) => copy.fingerprint.some((entry) => ids.has(entry.id)));
+}
+
+const disjointWarning =
+  'Новый набор КТ: ни одна запись реестра не имеет общих ID КТ с манускриптом. Записи реестра сохраняются и остаются заняты, но отпечатки нового набора не сравниваются с ними по общим КТ. Убедитесь, что реестр относится к этому произведению.';
+
 /**
  * A registry with records but without a control point identifier of the manuscript belongs to another work,
  * or all identifiers changed. Its fingerprints would not block the new combinations, so generation stops.
+ * With `allow`, the author starts a new set of control points on purpose. Return false for a new set.
  */
-function checkRelated(manuscript: Manuscript, registry: Registry): void {
-  if (registry.copies.length === 0) return;
-  const ids = new Set(manuscript.controlPoints.map((point) => point.id));
-  if (registry.copies.some((copy) => copy.fingerprint.some((entry) => ids.has(entry.id)))) return;
+function checkRelated(manuscript: Manuscript, registry: Registry, allow: boolean): boolean {
+  if (sharesIds(manuscript, registry)) return true;
+  if (allow) return false;
   throw new Error(
-    'У реестра и манускрипта нет общих КТ. Реестр относится к другому произведению, или идентификаторы КТ изменены. ID КТ — постоянный идентификатор смыслового фрагмента: не меняйте его между версиями. Файлы и реестр не изменены.'
+    'У реестра и манускрипта нет общих КТ. Проверьте, что реестр относится к этому произведению и что ID КТ не изменены: ID КТ — постоянный идентификатор смыслового фрагмента. Только для намеренно нового набора КТ (например, после переработки произведения) добавьте --allow-disjoint-control-points. Файлы и реестр не изменены.'
   );
 }
 
@@ -613,7 +626,12 @@ export async function runStatus(options: StatusOptions, prompts: Asker | undefin
         if (capacity.remaining === 0n) warnings.push(`Свободных сочетаний нет. ${capacityAdvice}`);
         const originals = new Set(manuscript.controlPoints.map((point) => `${point.id}\u0000${normalizeText(point.original)}`));
         const related = registry.copies.some((copy) => copy.fingerprint.some((entry) => originals.has(`${entry.id}\u0000${normalizeText(entry.original)}`)));
-        if (registry.copies.length > 0 && !related) warnings.push('Ни одна запись реестра не совпадает с КТ манускрипта по исходному тексту. Проверьте, что реестр относится к этому произведению.');
+        if (!sharesIds(manuscript, registry))
+          warnings.push(
+            `У реестра и манускрипта нет общих ID КТ. Записи реестра (${registry.copies.length}) сохранены и остаются заняты, но не уменьшают ёмкость этого набора КТ. generate остановится без --allow-disjoint-control-points. Проверьте, что реестр относится к этому произведению.`
+          );
+        else if (registry.copies.length > 0 && !related)
+          warnings.push('Ни одна запись реестра не совпадает с КТ манускрипта по исходному тексту. Проверьте, что реестр относится к этому произведению.');
       }
     } catch (error) {
       errors.push(message(error));
