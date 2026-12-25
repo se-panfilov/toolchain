@@ -324,12 +324,13 @@ end
 
 -- PDF page layout. The functions come from pdf.typ. A page break goes before the text after the title
 -- page, before a story or interlude title of level 1, and around a book page. A weak break never adds
--- an empty page. The beta notice stays on the title page.
+-- an empty page. The beta notice stays on the title page. A personal notice at the start of the book stays
+-- there too, after the beta notice.
 local function typst_layout(blocks)
   local out = { typst("#show: rebook-body") }
   local first = true
   for _, block in ipairs(blocks) do
-    local beta_notice = block.t == "Div" and has_class(block, "beta-notice")
+    local beta_notice = block.t == "Div" and (has_class(block, "beta-notice") or (first and has_class(block, "personal-notice")))
     local book_page = is_book_page_div(block) and #block.content > 0
     if not beta_notice and (first or book_page or is_semantic_title_header(block)) then
       table.insert(out, typst("#pagebreak(weak: true)"))
@@ -347,6 +348,19 @@ local function typst_layout(blocks)
     end
   end
   return out
+end
+
+-- A personal notice without visible blocks, for example after tx-retrace removed its marker.
+local function is_empty_personal_notice(block)
+  if block.t ~= "Div" or not has_class(block, "personal-notice") then
+    return false
+  end
+  for _, child in ipairs(block.content) do
+    if child.t ~= "RawBlock" and child.t ~= "Null" then
+      return false
+    end
+  end
+  return true
 end
 
 function Pandoc(doc)
@@ -373,7 +387,9 @@ function Pandoc(doc)
   end
 
   for index, block in ipairs(blocks) do
-    if is_scene_break_marker(block) then
+    if is_empty_personal_notice(block) then
+      -- An empty personal notice: a usual build removed the notice marker. The block is not written.
+    elseif is_scene_break_marker(block) then
       local next_significant = next_significant_block(index + 1)
       local suppress = is_header_level_one(previous_significant)
         or is_book_page_div(previous_significant)

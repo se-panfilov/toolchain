@@ -111,6 +111,14 @@ blockquote p {
   text-indent: 0;
 }
 
+.personal-notice {
+  margin: 0 0 1.4em 0;
+}
+
+.personal-notice p {
+  text-indent: 0;
+}
+
 .book-page {
   break-before: page;
   break-after: page;
