@@ -4,7 +4,7 @@
 # `npm run check:workflows` and the `plan` job stop when the lists differ from apps/.
 
 name: Release
-run-name: Release (app=${{ inputs.app }}, dry_run=${{ inputs.dry_run }})
+run-name: Release (app=${{ inputs.app }}, dry_run=${{ inputs.dry_run }}, skip_tests=${{ inputs.skip_tests }})
 
 on:
   workflow_dispatch:
@@ -26,7 +26,12 @@ on:
         description: Run all checks and npm publish --dry-run. Do not publish or create GitHub releases.
         type: boolean
         required: true
-        default: true
+        default: false
+      skip_tests:
+        description: Do not run the Tests workflow. Build and the secret scan still run.
+        type: boolean
+        required: true
+        default: false
 
 permissions: {}
 
@@ -61,7 +66,7 @@ jobs:
 
   test:
     needs: plan
-    if: needs.plan.outputs.count != '0'
+    if: needs.plan.outputs.count != '0' && inputs.skip_tests != true
     permissions:
       contents: read
     uses: ./.github/workflows/test.yml
@@ -86,7 +91,12 @@ jobs:
 
   publish-dry-run:
     needs: [plan, test, build, secrets]
-    if: needs.plan.outputs.dry_run == 'true'
+    # A skipped dependency skips this job by default. !cancelled() lets the job start when the Tests job is skipped
+    # by skip_tests. The job then requires an explicit result for each dependency.
+    if: >-
+      !cancelled() && needs.plan.outputs.dry_run == 'true' &&
+      needs.plan.result == 'success' && needs.build.result == 'success' && needs.secrets.result == 'success' &&
+      (needs.test.result == 'success' || (needs.test.result == 'skipped' && inputs.skip_tests == true))
     name: publish dry run (${{ matrix.release.name }}@${{ matrix.release.version }})
     strategy:
       fail-fast: false
@@ -119,7 +129,12 @@ jobs:
 
   publish:
     needs: [plan, test, build, secrets]
-    if: needs.plan.outputs.dry_run == 'false'
+    # A skipped dependency skips this job by default. !cancelled() lets the job start when the Tests job is skipped
+    # by skip_tests. The job then requires an explicit result for each dependency.
+    if: >-
+      !cancelled() && needs.plan.outputs.dry_run == 'false' &&
+      needs.plan.result == 'success' && needs.build.result == 'success' && needs.secrets.result == 'success' &&
+      (needs.test.result == 'success' || (needs.test.result == 'skipped' && inputs.skip_tests == true))
     name: publish (${{ matrix.release.name }}@${{ matrix.release.version }})
     strategy:
       fail-fast: false
@@ -154,7 +169,10 @@ jobs:
 
   github-release:
     needs: [plan, publish]
-    if: needs.plan.outputs.dry_run == 'false'
+    # A skipped Tests job in the dependency chain skips this job by default. The job requires a successful publish.
+    if: >-
+      !cancelled() && needs.plan.outputs.dry_run == 'false' &&
+      needs.plan.result == 'success' && needs.publish.result == 'success'
     name: github-release (${{ matrix.release.name }}@${{ matrix.release.version }})
     strategy:
       fail-fast: false
